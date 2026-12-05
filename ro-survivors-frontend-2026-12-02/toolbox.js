@@ -16,7 +16,41 @@
     ms008Count: 0,
     festivalBalls: [0, 0, 0],
     festivalIncense: 0,
+    fabPos: "br",
+    showCombatStats: false,
+    selectedStats: ["discovery", "damageMult", "critChance", "critMult"],
+    bellGuide: true,
+    showPickupRing: false,
   };
+
+  const STAT_DEFS = [
+    { key: "discovery", label: "尋寶", fmt: (v) => `+${Math.round((Number(v) || 0) * 100)}%` },
+    { key: "damageMult", label: "傷害", fmt: (v) => `${Math.round((Number(v) || 1) * 100)}%` },
+    { key: "critChance", label: "爆率", fmt: (v) => `${((Number(v) || 0) * 100).toFixed(1).replace(/\.0$/, "")}%` },
+    { key: "critMult", label: "爆傷", fmt: (v) => `${Math.round((Number(v) || 1) * 100)}%` },
+    { key: "areaMult", label: "範圍", fmt: (v) => `${Math.round((Number(v) || 1) * 100)}%` },
+    { key: "speed", label: "跑速", fmt: (v) => `${Math.round(Number(v) || 0)}` },
+    { key: "speedMult", label: "移速%", fmt: (v) => `${Math.round((Number(v) || 1) * 100)}%` },
+    { key: "flee", label: "迴避", fmt: (v) => `${((Number(v) || 0) * 100).toFixed(1).replace(/\.0$/, "")}%` },
+    { key: "damageReduction", label: "減傷", fmt: (v) => `${((Number(v) || 0) * 100).toFixed(1).replace(/\.0$/, "")}%` },
+    { key: "maxHp", label: "血量", fmt: (v) => `${Math.round(Number(v) || 0)}` },
+    { key: "regen", label: "回血", fmt: (v) => `${(Number(v) || 0).toFixed(1).replace(/\.0$/, "")}/s` },
+    { key: "def", label: "DEF", fmt: (v) => `${Math.round(Number(v) || 0)}` },
+    { key: "armor", label: "護甲", fmt: (v) => `${Math.round(Number(v) || 0)}` },
+    { key: "pickupRadius", label: "拾取", fmt: (v) => `${Math.round(Number(v) || 0)}` },
+    { key: "expMult", label: "經驗", fmt: (v) => `${Math.round((Number(v) || 1) * 100)}%` },
+    { key: "zenyMult", label: "金幣", fmt: (v) => `${Math.round((Number(v) || 1) * 100)}%` },
+    { key: "powerMelee", label: "近戰%", fmt: (v) => `+${Math.round((Number(v) || 0) * 100)}%` },
+    { key: "dotDmg", label: "持續傷", fmt: (v) => `+${Math.round((Number(v) || 0) * 100)}%` },
+    { key: "poisonDmg", label: "毒傷", fmt: (v) => `+${Math.round((Number(v) || 0) * 100)}%` },
+    { key: "freeChest", label: "免箱率", fmt: (v) => `${((Number(v) || 0) * 100).toFixed(1).replace(/\.0$/, "")}%` },
+    { key: "chestDiscount", label: "箱折扣", fmt: (v) => `${Math.round((Number(v) || 0) * 100)}%` },
+    { key: "extraGemChance", label: "雙寶石", fmt: (v) => `${((Number(v) || 0) * 100).toFixed(1).replace(/\.0$/, "")}%` },
+    { key: "revives", label: "復活", fmt: (v) => `${Math.round(Number(v) || 0)}` },
+    { key: "vit", label: "VIT", fmt: (v) => `${Math.round(Number(v) || 0)}` },
+    { key: "int", label: "INT", fmt: (v) => `${Math.round(Number(v) || 0)}` },
+  ];
+  const VALID_STAT_KEYS = new Set(STAT_DEFS.map((x) => x.key));
 
   function loadState() {
     try {
@@ -39,6 +73,13 @@
             ? p.festivalBalls.map((n) => Math.max(0, Math.floor(Number(n) || 0)))
             : [0, 0, 0],
         festivalIncense: Math.max(0, Math.floor(Number(p.festivalIncense) || 0)),
+        fabPos: ["br", "tr", "tl", "bl", "tc"].includes(p.fabPos) ? p.fabPos : "br",
+        showCombatStats: Boolean(p.showCombatStats),
+        selectedStats: Array.isArray(p.selectedStats)
+          ? p.selectedStats.filter((k) => VALID_STAT_KEYS.has(k)).slice(0, 5)
+          : [...defaultState.selectedStats],
+        bellGuide: p.bellGuide !== undefined ? Boolean(p.bellGuide) : true,
+        showPickupRing: Boolean(p.showPickupRing),
       };
     } catch {
       return { ...defaultState };
@@ -54,6 +95,157 @@
   let state = loadState();
   let lastDifficultyInfo = null;
   let modalOpen = false;
+  let activeBellEntry = null;
+
+  function drawWorldCircle(c2d, game, cx, cy, r, strokeStyle, dash, lineWidth = 2) {
+    if (!game?.world3d?.project || !Number.isFinite(r) || r <= 0) return;
+    const steps = 48;
+    c2d.save();
+    c2d.beginPath();
+    for (let i = 0; i <= steps; i++) {
+      const ang = (i / steps) * Math.PI * 2;
+      const pt = game.world3d.project(cx + Math.cos(ang) * r, cy + Math.sin(ang) * r);
+      if (!pt) continue;
+      if (i === 0) c2d.moveTo(pt.x, pt.y);
+      else c2d.lineTo(pt.x, pt.y);
+    }
+    c2d.closePath();
+    c2d.strokeStyle = strokeStyle;
+    c2d.lineWidth = lineWidth;
+    if (dash) c2d.setLineDash(dash);
+    c2d.stroke();
+    c2d.restore();
+  }
+
+  function drawArrow(c2d, x, y, ang, size, color) {
+    c2d.save();
+    c2d.translate(x, y);
+    c2d.rotate(ang);
+    c2d.beginPath();
+    c2d.moveTo(size, 0);
+    c2d.lineTo(-size * 0.75, size * 0.65);
+    c2d.lineTo(-size * 0.35, 0);
+    c2d.lineTo(-size * 0.75, -size * 0.65);
+    c2d.closePath();
+    c2d.fillStyle = color;
+    c2d.shadowColor = color;
+    c2d.shadowBlur = 10;
+    c2d.fill();
+    c2d.lineWidth = 1.5;
+    c2d.strokeStyle = "rgba(10, 14, 24, 0.85)";
+    c2d.stroke();
+    c2d.restore();
+  }
+
+  function renderOverlay(game, inBattle) {
+    const canvas = document.getElementById("ro-tb-canvas");
+    if (!canvas) return;
+    const needDraw = inBattle && (state.showPickupRing || (state.bellGuide && activeBellEntry));
+    if (!needDraw || !game?.world3d?.project || !game?.player) {
+      if (canvas._dirty) {
+        const c2d = canvas.getContext("2d");
+        c2d && c2d.clearRect(0, 0, canvas.width, canvas.height);
+        canvas._dirty = false;
+      }
+      return;
+    }
+
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+    }
+    const c2d = canvas.getContext("2d");
+    if (!c2d) return;
+    c2d.setTransform(dpr, 0, 0, dpr, 0, 0);
+    c2d.clearRect(0, 0, w, h);
+    canvas._dirty = true;
+
+    const px = game.player.x;
+    const py = game.player.y;
+
+    if (state.showPickupRing && game.stats?.pickupRadius) {
+      const pr = Number(game.stats.pickupRadius);
+      drawWorldCircle(c2d, game, px, py, pr, "rgba(92, 200, 255, 0.72)", [6, 5], 2);
+      drawWorldCircle(c2d, game, px, py, pr * 3.5, "rgba(255, 213, 115, 0.35)", [4, 6], 1.5);
+    }
+
+    if (state.bellGuide && activeBellEntry) {
+      const { ctx, t } = activeBellEntry;
+      if (ctx.boss?.dead || ctx.isTolled?.() || game.state === "over") {
+        activeBellEntry = null;
+        return;
+      }
+      const pScr = game.world3d.project(px, py);
+      const bScr = game.world3d.project(ctx.x, ctx.y);
+      if (!pScr || !bScr) return;
+
+      const dist = Math.hypot(px - ctx.x, py - ctx.y);
+      const sealed = Boolean(ctx.bell?.sealed);
+      const inSafe = !sealed && dist < ctx.safeR - 4;
+      const color = sealed ? "#ff5c38" : inSafe ? "#44e883" : "#ffd54a";
+
+      drawWorldCircle(c2d, game, ctx.x, ctx.y, ctx.safeR, color, inSafe ? null : [8, 6], inSafe ? 3 : 2.2);
+
+      if (!inSafe) {
+        c2d.save();
+        c2d.beginPath();
+        c2d.moveTo(pScr.x, pScr.y);
+        c2d.lineTo(bScr.x, bScr.y);
+        c2d.strokeStyle = color;
+        c2d.globalAlpha = 0.75;
+        c2d.lineWidth = 2.5;
+        c2d.setLineDash([10, 8]);
+        c2d.lineDashOffset = -(t * 70);
+        c2d.shadowColor = color;
+        c2d.shadowBlur = 8;
+        c2d.stroke();
+        c2d.restore();
+
+        const ang = Math.atan2(bScr.y - pScr.y, bScr.x - pScr.x);
+        const ax = pScr.x + Math.cos(ang) * 52;
+        const ay = pScr.y + Math.sin(ang) * 52;
+        drawArrow(c2d, ax, ay, ang, 11, color);
+
+        c2d.save();
+        c2d.font = "700 11px system-ui, sans-serif";
+        c2d.fillStyle = color;
+        c2d.strokeStyle = "rgba(8, 12, 24, 0.9)";
+        c2d.lineWidth = 3;
+        const label = sealed ? `封印鐘 ${Math.round(dist)}m` : `鐘 ${Math.round(dist)}m`;
+        c2d.strokeText(label, ax + 12, ay + 4);
+        c2d.fillText(label, ax + 12, ay + 4);
+        c2d.restore();
+      } else {
+        c2d.save();
+        c2d.font = "800 12px system-ui, sans-serif";
+        c2d.fillStyle = "#44e883";
+        c2d.strokeStyle = "rgba(8, 12, 24, 0.9)";
+        c2d.lineWidth = 3;
+        c2d.textAlign = "center";
+        c2d.strokeText("安全圈內", bScr.x, bScr.y - 18);
+        c2d.fillText("安全圈內", bScr.x, bScr.y - 18);
+        c2d.restore();
+      }
+
+      if (sealed) {
+        const sub = ctx.getSubBoss?.();
+        if (sub && !sub.dead) {
+          const sScr = game.world3d.project(sub.x, sub.y);
+          if (sScr) {
+            const subColor = "#ff3b9a";
+            drawWorldCircle(c2d, game, sub.x, sub.y, 44, subColor, [5, 4], 2.5);
+            const sAng = Math.atan2(sScr.y - pScr.y, sScr.x - pScr.x);
+            const sax = pScr.x + Math.cos(sAng) * 38;
+            const say = pScr.y + Math.sin(sAng) * 38;
+            drawArrow(c2d, sax, say, sAng, 9, subColor);
+          }
+        }
+      }
+    }
+  }
 
   function readAccount() {
     try {
@@ -265,6 +457,114 @@
       writeAccount(doc);
       return "sent";
     },
+    tickStats(game) {
+      const hud = document.getElementById("ro-tb-hud");
+      const inBattle = game?.stats && !document.getElementById("hud")?.classList.contains("hidden");
+      if (hud) {
+        if (!state.showCombatStats || !inBattle) {
+          hud.style.display = "none";
+        } else {
+          const now = performance.now();
+          if (now - (hud._lastTick || 0) >= 150) {
+            hud._lastTick = now;
+            const st = game.stats;
+            const chosen = state.selectedStats.length > 0 ? state.selectedStats : defaultState.selectedStats;
+            const items = chosen
+              .map((k) => STAT_DEFS.find((d) => d.key === k))
+              .filter(Boolean)
+              .map((d) => `${d.label} <b>${d.fmt(st[d.key])}</b>`);
+            const lines = [];
+            for (let i = 0; i < items.length; i += 2) {
+              lines.push(`<div>${items.slice(i, i + 2).join(" · ")}</div>`);
+            }
+            hud.style.display = "block";
+            hud.innerHTML = lines.join("");
+          }
+        }
+      }
+      renderOverlay(game, inBattle);
+    },
+    onMoonlightBell(game, ctx) {
+      if (!game || !ctx || typeof game.addFx !== "function" || typeof ctx.Container !== "function") return;
+      const entry = { game, ctx, t: 0 };
+      activeBellEntry = entry;
+      game.addFx(
+        {
+          view: new ctx.Container(),
+          update(dt) {
+            entry.t += (dt || 0) / 1000;
+            if (ctx.boss?.dead || ctx.isTolled?.() || game.state === "over") {
+              if (activeBellEntry === entry) activeBellEntry = null;
+              return true;
+            }
+            return false;
+          },
+        },
+        true
+      );
+    },
+    jewelCraft(spec) {
+      const doc = readAccount();
+      const dust = Number(doc.dust || 0);
+      const kafra = Number(doc.kafra || 0);
+      if (dust < 100) throw new Error("Gem dust 不足（需要 100）");
+      if (kafra < 1000) throw new Error("Kafra 點數不足（需要 1,000）");
+      doc.dust = dust - 100;
+      doc.kafra = kafra - 1000;
+      const weights = [35, 30, 20, 11.5, 3.5];
+      let r = Math.random() * 100;
+      let q = 0;
+      for (let i = 0; i < weights.length; i++) {
+        if (r < weights[i]) { q = i; break; }
+        r -= weights[i];
+      }
+      const key = `${spec}.${q}`;
+      doc.jewels[key] = (Number(doc.jewels[key]) || 0) + 1;
+      writeAccount(doc);
+      return key;
+    },
+    jewelBreak(jewelsMap) {
+      const doc = readAccount();
+      const dustPerQ = [20, 40, 70, 100, 160];
+      let gained = 0;
+      const entries = Array.isArray(jewelsMap) ? jewelsMap : Object.entries(jewelsMap || {});
+      for (const [k, cntRaw] of entries) {
+        const cnt = Math.max(0, Math.floor(Number(cntRaw) || 0));
+        if (!cnt) continue;
+        const have = Number(doc.jewels[k] || 0);
+        const take = Math.min(have, cnt);
+        if (take <= 0) continue;
+        doc.jewels[k] = have - take;
+        if (doc.jewels[k] <= 0) delete doc.jewels[k];
+        const parts = String(k).split(".");
+        const q = Number(parts[parts.length - 1]);
+        gained += (dustPerQ[q] ?? 20) * take;
+      }
+      doc.dust = Number(doc.dust || 0) + gained;
+      writeAccount(doc);
+      return doc.dust;
+    },
+    jewelSet(uid, hole, key) {
+      const doc = readAccount();
+      const item = doc.inventory.find((x) => x && x.uid === uid);
+      if (!item) throw new Error("找不到該裝備");
+      const have = Number(doc.jewels[key] || 0);
+      if (have <= 0) throw new Error("寶石數量不足");
+      doc.jewels[key] = have - 1;
+      if (doc.jewels[key] <= 0) delete doc.jewels[key];
+      item.jewels = Array.isArray(item.jewels) ? item.jewels : [];
+      item.jewels[hole] = key;
+      writeAccount(doc);
+    },
+    jewelUnset(uid, hole) {
+      const doc = readAccount();
+      const item = doc.inventory.find((x) => x && x.uid === uid);
+      if (!item) throw new Error("找不到該裝備");
+      if (Array.isArray(item.jewels)) {
+        item.jewels[hole] = null;
+      }
+      writeAccount(doc);
+    },
     getState() {
       return { ...state };
     },
@@ -342,12 +642,35 @@
     style.textContent = `
       #ro-tb-root {
         position: fixed;
-        bottom: 12px;
-        right: 12px;
         z-index: 99999;
         font-family: system-ui, -apple-system, "Noto Sans TC", sans-serif;
         color: #eef3ff;
         user-select: none;
+      }
+      #ro-tb-root.pos-br { bottom: 12px; right: 12px; }
+      #ro-tb-root.pos-tr { top: 10px; right: 12px; }
+      #ro-tb-root.pos-tl { top: 10px; left: 12px; }
+      #ro-tb-root.pos-bl { bottom: 12px; left: 12px; }
+      #ro-tb-root.pos-tc { top: 8px; left: 50%; transform: translateX(-50%); }
+      #ro-tb-hud {
+        position: fixed;
+        top: 66px;
+        left: 10px;
+        z-index: 99998;
+        display: none;
+        pointer-events: none;
+        padding: 5px 9px;
+        border-radius: 8px;
+        border: 1px solid rgba(173, 200, 255, 0.35);
+        background: rgba(14, 22, 42, 0.72);
+        color: #eef3ff;
+        font-family: system-ui, -apple-system, "Noto Sans TC", sans-serif;
+        font-size: 11px;
+        line-height: 1.45;
+        backdrop-filter: blur(4px);
+      }
+      #ro-tb-hud b {
+        color: #ffd573;
       }
       #ro-tb-fab {
         display: inline-flex;
@@ -607,6 +930,27 @@
         </div>
 
         <div class="ro-tb-sec">
+          <h4><span>📱 介面與即時屬性顯示</span></h4>
+          <div class="ro-tb-row">
+            <span>按鈕位置：</span>
+            <div class="ro-tb-grid" id="ro-tb-pos-grid"></div>
+          </div>
+          <label class="ro-tb-chk">
+            <input type="checkbox" id="ro-tb-show-stats" />
+            <span><b>顯示戰鬥即時屬性小視窗</b>（自選最多 5 項：<b id="ro-tb-stat-cnt">4</b>/5）</span>
+          </label>
+          <div class="ro-tb-grid" id="ro-tb-stat-grid" style="margin:0 0 8px 20px;"></div>
+          <label class="ro-tb-chk">
+            <input type="checkbox" id="ro-tb-bell-guide" />
+            <span><b>月夜貓鐘聲引導</b>（方向箭頭、發光路線與封印小王指標）</span>
+          </label>
+          <label class="ro-tb-chk">
+            <input type="checkbox" id="ro-tb-pickup-ring" />
+            <span><b>顯示拾取範圍圈</b>（天藍內圈：一般拾取 / 淡金外圈：裝備卡片吸附）</span>
+          </label>
+        </div>
+
+        <div class="ro-tb-sec">
           <h4><span>💾 存檔下載與上傳</span></h4>
           <div class="ro-tb-grid">
             <button type="button" class="ro-tb-btn primary" id="ro-tb-dl">下載存檔 (.json)</button>
@@ -627,8 +971,19 @@
     `;
     document.body.appendChild(modal);
 
+    const canvasEl = document.createElement("canvas");
+    canvasEl.id = "ro-tb-canvas";
+    canvasEl.style.cssText = "position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:99990;";
+    document.body.appendChild(canvasEl);
+
+    const hudEl = document.createElement("div");
+    hudEl.id = "ro-tb-hud";
+    document.body.appendChild(hudEl);
+
     const speedGrid = document.getElementById("ro-tb-speed-grid");
     const dropGrid = document.getElementById("ro-tb-drop-grid");
+    const posGrid = document.getElementById("ro-tb-pos-grid");
+    const statGrid = document.getElementById("ro-tb-stat-grid");
     const noPenaltyEl = document.getElementById("ro-tb-nopenalty");
     const skipRevealEl = document.getElementById("ro-tb-skip-reveal");
     const onlineCapEl = document.getElementById("ro-tb-online-cap");
@@ -636,6 +991,9 @@
     const louyangEl = document.getElementById("ro-tb-louyang");
     const louyang100El = document.getElementById("ro-tb-louyang-100");
     const ms008El = document.getElementById("ro-tb-ms008");
+    const showStatsEl = document.getElementById("ro-tb-show-stats");
+    const bellGuideEl = document.getElementById("ro-tb-bell-guide");
+    const pickupRingEl = document.getElementById("ro-tb-pickup-ring");
     const msgEl = document.getElementById("ro-tb-msg");
     const codeEl = document.getElementById("ro-tb-code");
     const fileEl = document.getElementById("ro-tb-file");
@@ -682,6 +1040,12 @@
       louyang100El.checked = state.louyangSnake100;
       louyang100El.disabled = !state.louyangOnline;
       ms008El.checked = state.ms008Reward;
+      showStatsEl.checked = state.showCombatStats;
+      bellGuideEl.checked = state.bellGuide;
+      pickupRingEl.checked = state.showPickupRing;
+
+      root.className = `pos-${state.fabPos}`;
+      if (!state.showCombatStats) hudEl.style.display = "none";
 
       const info = lastDifficultyInfo || estimateFromStorage();
       const eff = computeEffectiveDrop(info.dt, info.orig);
@@ -696,6 +1060,56 @@
         const val = btn.dataset.val === "null" ? null : Number(btn.dataset.val);
         btn.classList.toggle("active", state.drop === val);
       }
+      for (const btn of posGrid.querySelectorAll("button")) {
+        btn.classList.toggle("active", state.fabPos === btn.dataset.val);
+      }
+      document.getElementById("ro-tb-stat-cnt").textContent = String(state.selectedStats.length);
+      for (const btn of statGrid.querySelectorAll("button")) {
+        btn.classList.toggle("active", state.selectedStats.includes(btn.dataset.val));
+      }
+    }
+
+    for (const def of STAT_DEFS) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "ro-tb-btn";
+      b.style.padding = "4px 7px";
+      b.style.fontSize = "11px";
+      b.dataset.val = def.key;
+      b.textContent = def.label;
+      b.onclick = () => {
+        const idx = state.selectedStats.indexOf(def.key);
+        if (idx >= 0) {
+          if (state.selectedStats.length <= 1) {
+            showMsg("至少需保留 1 項屬性顯示。", true);
+            return;
+          }
+          state.selectedStats.splice(idx, 1);
+        } else {
+          if (state.selectedStats.length >= 5) {
+            showMsg("最多只能選擇 5 項屬性，請先取消其中一項。", true);
+            return;
+          }
+          state.selectedStats.push(def.key);
+        }
+        saveState();
+        refreshUI();
+      };
+      statGrid.appendChild(b);
+    }
+
+    for (const [pKey, pLabel] of [["br", "右下"], ["tr", "右上"], ["tl", "左上"], ["bl", "左下"], ["tc", "中上"]]) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "ro-tb-btn";
+      b.dataset.val = pKey;
+      b.textContent = pLabel;
+      b.onclick = () => {
+        state.fabPos = pKey;
+        saveState();
+        refreshUI();
+      };
+      posGrid.appendChild(b);
     }
 
     for (const s of [null, 1, 2, 3, 4, 5]) {
@@ -733,6 +1147,9 @@
     louyangEl.onchange = () => { state.louyangOnline = louyangEl.checked; saveState(); refreshUI(); };
     louyang100El.onchange = () => { state.louyangSnake100 = louyang100El.checked; saveState(); refreshUI(); };
     ms008El.onchange = () => { state.ms008Reward = ms008El.checked; saveState(); refreshUI(); };
+    showStatsEl.onchange = () => { state.showCombatStats = showStatsEl.checked; saveState(); refreshUI(); };
+    bellGuideEl.onchange = () => { state.bellGuide = bellGuideEl.checked; saveState(); refreshUI(); };
+    pickupRingEl.onchange = () => { state.showPickupRing = pickupRingEl.checked; saveState(); refreshUI(); };
 
     const openModal = () => {
       modalOpen = true;
