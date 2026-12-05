@@ -11,6 +11,7 @@
     onlineCap: false,
     t3Jewel: false,
     louyangOnline: false,
+    louyangSnake100: false,
     ms008Reward: false,
     ms008Count: 0,
     festivalBalls: [0, 0, 0],
@@ -30,6 +31,7 @@
         onlineCap: Boolean(p.onlineCap),
         t3Jewel: Boolean(p.t3Jewel),
         louyangOnline: Boolean(p.louyangOnline),
+        louyangSnake100: Boolean(p.louyangSnake100),
         ms008Reward: Boolean(p.ms008Reward),
         ms008Count: Number.isFinite(p.ms008Count) ? Math.max(0, Math.min(99, Math.floor(p.ms008Count))) : 0,
         festivalBalls:
@@ -51,6 +53,7 @@
 
   let state = loadState();
   let lastDifficultyInfo = null;
+  let modalOpen = false;
 
   function readAccount() {
     try {
@@ -113,6 +116,7 @@
 
   window.__roToolbox = {
     getSpeed(origSpeed) {
+      if (modalOpen) return 0;
       return state.speed !== null ? state.speed : origSpeed;
     },
     calcDrop(dt, orig, pace) {
@@ -172,6 +176,7 @@
     },
     rollDarkSnake(lit) {
       if (!state.louyangOnline) return null;
+      if (state.louyangSnake100) return true;
       const hasIncense = lit && state.festivalIncense > 0;
       if (hasIncense) {
         state.festivalIncense--;
@@ -591,6 +596,10 @@
             <input type="checkbox" id="ro-tb-louyang" />
             <span><b>洛陽地圖比照線上</b>（小怪掉裝備/卡片、白素貞後 12.5%/點香 50% 出墨蛇、本機開扭蛋與製香）</span>
           </label>
+          <label class="ro-tb-chk" style="padding-left:20px;font-size:11.5px;opacity:0.95;">
+            <input type="checkbox" id="ro-tb-louyang-100" />
+            <span>↳ <b>墨蛇出場機率 100%</b>（白素貞倒下必出墨蛇，不勾選則依原版 12.5% / 點香 50%）</span>
+          </label>
           <label class="ro-tb-chk">
             <input type="checkbox" id="ro-tb-ms008" />
             <span><b>特殊挑戰（Ms008）過關發放獎勵</b>（直接獲得巴風特卡片 4147，上限 99 次；已領 <b id="ro-tb-ms008-cnt">0</b>/99）</span>
@@ -625,6 +634,7 @@
     const onlineCapEl = document.getElementById("ro-tb-online-cap");
     const t3JewelEl = document.getElementById("ro-tb-t3-jewel");
     const louyangEl = document.getElementById("ro-tb-louyang");
+    const louyang100El = document.getElementById("ro-tb-louyang-100");
     const ms008El = document.getElementById("ro-tb-ms008");
     const msgEl = document.getElementById("ro-tb-msg");
     const codeEl = document.getElementById("ro-tb-code");
@@ -669,6 +679,8 @@
       onlineCapEl.checked = state.onlineCap;
       t3JewelEl.checked = state.t3Jewel;
       louyangEl.checked = state.louyangOnline;
+      louyang100El.checked = state.louyangSnake100;
+      louyang100El.disabled = !state.louyangOnline;
       ms008El.checked = state.ms008Reward;
 
       const info = lastDifficultyInfo || estimateFromStorage();
@@ -719,15 +731,23 @@
     onlineCapEl.onchange = () => { state.onlineCap = onlineCapEl.checked; saveState(); refreshUI(); };
     t3JewelEl.onchange = () => { state.t3Jewel = t3JewelEl.checked; saveState(); refreshUI(); };
     louyangEl.onchange = () => { state.louyangOnline = louyangEl.checked; saveState(); refreshUI(); };
+    louyang100El.onchange = () => { state.louyangSnake100 = louyang100El.checked; saveState(); refreshUI(); };
     ms008El.onchange = () => { state.ms008Reward = ms008El.checked; saveState(); refreshUI(); };
 
-    document.getElementById("ro-tb-fab").onclick = () => {
+    const openModal = () => {
+      modalOpen = true;
       refreshUI();
       modal.classList.add("open");
     };
-    document.getElementById("ro-tb-close").onclick = () => modal.classList.remove("open");
+    const closeModal = () => {
+      modalOpen = false;
+      modal.classList.remove("open");
+    };
+
+    document.getElementById("ro-tb-fab").onclick = openModal;
+    document.getElementById("ro-tb-close").onclick = closeModal;
     modal.onclick = (e) => {
-      if (e.target === modal) modal.classList.remove("open");
+      if (e.target === modal) closeModal();
     };
 
     document.getElementById("ro-tb-reset").onclick = () => {
