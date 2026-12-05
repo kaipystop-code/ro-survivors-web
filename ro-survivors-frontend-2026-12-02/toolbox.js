@@ -25,12 +25,12 @@
 
   const STAT_DEFS = [
     { key: "discovery", label: "尋寶", fmt: (v) => `+${Math.round((Number(v) || 0) * 100)}%` },
-    { key: "damageMult", label: "傷害", fmt: (v) => `${Math.round((Number(v) || 1) * 100)}%` },
+    { key: "damageMult", label: "傷害", fmt: (v) => `${Math.round(((Number(v) || 1) - 1) * 100)}%` },
     { key: "critChance", label: "爆率", fmt: (v) => `${((Number(v) || 0) * 100).toFixed(1).replace(/\.0$/, "")}%` },
     { key: "critMult", label: "爆傷", fmt: (v) => `${Math.round((Number(v) || 1) * 100)}%` },
-    { key: "areaMult", label: "範圍", fmt: (v) => `${Math.round((Number(v) || 1) * 100)}%` },
+    { key: "areaMult", label: "範圍", fmt: (v) => `${Math.round(((Number(v) || 1) - 1) * 100)}%` },
     { key: "speed", label: "跑速", fmt: (v) => `${Math.round(Number(v) || 0)}` },
-    { key: "speedMult", label: "移速%", fmt: (v) => `${Math.round((Number(v) || 1) * 100)}%` },
+    { key: "speedMult", label: "移速%", fmt: (v) => `${Math.round(((Number(v) || 1) - 1) * 100)}%` },
     { key: "flee", label: "迴避", fmt: (v) => `${((Number(v) || 0) * 100).toFixed(1).replace(/\.0$/, "")}%` },
     { key: "damageReduction", label: "減傷", fmt: (v) => `${((Number(v) || 0) * 100).toFixed(1).replace(/\.0$/, "")}%` },
     { key: "maxHp", label: "血量", fmt: (v) => `${Math.round(Number(v) || 0)}` },
@@ -38,8 +38,8 @@
     { key: "def", label: "DEF", fmt: (v) => `${Math.round(Number(v) || 0)}` },
     { key: "armor", label: "護甲", fmt: (v) => `${Math.round(Number(v) || 0)}` },
     { key: "pickupRadius", label: "拾取", fmt: (v) => `${Math.round(Number(v) || 0)}` },
-    { key: "expMult", label: "經驗", fmt: (v) => `${Math.round((Number(v) || 1) * 100)}%` },
-    { key: "zenyMult", label: "金幣", fmt: (v) => `${Math.round((Number(v) || 1) * 100)}%` },
+    { key: "expMult", label: "經驗", fmt: (v) => `${Math.round(((Number(v) || 1) - 1) * 100)}%` },
+    { key: "zenyMult", label: "金幣", fmt: (v) => `${Math.round(((Number(v) || 1) - 1) * 100)}%` },
     { key: "powerMelee", label: "近戰%", fmt: (v) => `+${Math.round((Number(v) || 0) * 100)}%` },
     { key: "dotDmg", label: "持續傷", fmt: (v) => `+${Math.round((Number(v) || 0) * 100)}%` },
     { key: "poisonDmg", label: "毒傷", fmt: (v) => `+${Math.round((Number(v) || 0) * 100)}%` },
@@ -140,7 +140,7 @@
   function renderOverlay(game, inBattle) {
     const canvas = document.getElementById("ro-tb-canvas");
     if (!canvas) return;
-    const needDraw = inBattle && (state.showPickupRing || (state.bellGuide && activeBellEntry));
+    const needDraw = inBattle && game?.state === "playing" && (state.showPickupRing || (state.bellGuide && activeBellEntry));
     if (!needDraw || !game?.world3d?.project || !game?.player) {
       if (canvas._dirty) {
         const c2d = canvas.getContext("2d");
@@ -151,8 +151,9 @@
     }
 
     const dpr = Math.min(2, window.devicePixelRatio || 1);
-    const w = window.innerWidth;
-    const h = window.innerHeight;
+    const rect = canvas.getBoundingClientRect();
+    const w = rect.width || window.innerWidth;
+    const h = rect.height || window.innerHeight;
     if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
       canvas.width = Math.round(w * dpr);
       canvas.height = Math.round(h * dpr);
@@ -168,8 +169,8 @@
 
     if (state.showPickupRing && game.stats?.pickupRadius) {
       const pr = Number(game.stats.pickupRadius);
-      drawWorldCircle(c2d, game, px, py, pr, "rgba(92, 200, 255, 0.72)", [6, 5], 2);
-      drawWorldCircle(c2d, game, px, py, pr * 3.5, "rgba(255, 213, 115, 0.35)", [4, 6], 1.5);
+      drawWorldCircle(c2d, game, px, py - 20, pr, "rgba(92, 200, 255, 0.72)", [6, 5], 2);
+      drawWorldCircle(c2d, game, px, py - 20, pr * 3.5, "rgba(255, 213, 115, 0.35)", [4, 6], 1.5);
     }
 
     if (state.bellGuide && activeBellEntry) {
@@ -472,13 +473,19 @@
             const items = chosen
               .map((k) => STAT_DEFS.find((d) => d.key === k))
               .filter(Boolean)
-              .map((d) => `${d.label} <b>${d.fmt(st[d.key])}</b>`);
-            const lines = [];
-            for (let i = 0; i < items.length; i += 2) {
-              lines.push(`<div>${items.slice(i, i + 2).join(" · ")}</div>`);
-            }
+              .map((d) => `<div>${d.label} <b>${d.fmt(st[d.key])}</b></div>`);
             hud.style.display = "block";
-            hud.innerHTML = lines.join("");
+            hud.innerHTML = items.join("");
+            let anchorBottom = 0;
+            for (const id of ["weather", "timer-box", "minimap"]) {
+              const el = document.getElementById(id);
+              if (el && !el.classList.contains("hidden")) {
+                const r = el.getBoundingClientRect();
+                if (r.width > 0 && r.height > 0 && r.bottom > anchorBottom) anchorBottom = r.bottom;
+              }
+            }
+            const topPx = anchorBottom > 0 ? Math.min(window.innerHeight - (hud.offsetHeight || 80) - 8, Math.round(anchorBottom + 6)) : 70;
+            hud.style.top = `${Math.max(8, topPx)}px`;
           }
         }
       }
@@ -654,19 +661,21 @@
       #ro-tb-root.pos-tc { top: 8px; left: 50%; transform: translateX(-50%); }
       #ro-tb-hud {
         position: fixed;
-        top: 66px;
-        left: 10px;
+        top: 120px;
+        right: 8px;
+        max-width: calc(100vw - 16px);
         z-index: 99998;
         display: none;
         pointer-events: none;
-        padding: 5px 9px;
+        padding: 4px 8px;
         border-radius: 8px;
         border: 1px solid rgba(173, 200, 255, 0.35);
-        background: rgba(14, 22, 42, 0.72);
+        background: rgba(14, 22, 42, 0.76);
         color: #eef3ff;
         font-family: system-ui, -apple-system, "Noto Sans TC", sans-serif;
         font-size: 11px;
-        line-height: 1.45;
+        line-height: 1.4;
+        text-align: right;
         backdrop-filter: blur(4px);
       }
       #ro-tb-hud b {
@@ -674,15 +683,17 @@
       }
       #ro-tb-fab {
         display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        padding: 7px 12px;
-        border-radius: 999px;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 2px;
+        padding: 5px 9px;
+        border-radius: 10px;
         border: 1px solid rgba(173, 200, 255, 0.45);
         background: rgba(18, 28, 52, 0.86);
         color: #f4f7ff;
-        font-size: 13px;
+        font-size: 12px;
         font-weight: 700;
+        line-height: 1.2;
         cursor: pointer;
         box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
         backdrop-filter: blur(6px);
@@ -691,8 +702,8 @@
         background: rgba(28, 44, 80, 0.95);
       }
       #ro-tb-badge {
-        font-size: 11px;
-        padding: 1px 6px;
+        font-size: 10px;
+        padding: 1px 5px;
         border-radius: 999px;
         background: #3a6df0;
         color: #fff;
@@ -973,7 +984,7 @@
 
     const canvasEl = document.createElement("canvas");
     canvasEl.id = "ro-tb-canvas";
-    canvasEl.style.cssText = "position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:99990;";
+    canvasEl.style.cssText = "position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:1;";
     document.body.appendChild(canvasEl);
 
     const hudEl = document.createElement("div");
