@@ -17,35 +17,46 @@
     festivalBalls: [0, 0, 0],
     festivalIncense: 0,
     fabPos: "br",
+    fabIconOnly: false,
+    fabIcon: "⚙️",
     showCombatStats: false,
     selectedStats: ["discovery", "damageMult", "critChance", "critMult"],
     bellGuide: true,
     showPickupRing: false,
+    showAttackRing: false,
   };
+
+  const FAB_ICONS = ["⚙️", "🧰", "🛠️", "⚡", "🍀"];
 
   const STAT_DEFS = [
     { key: "discovery", label: "尋寶", fmt: (v) => `+${Math.round((Number(v) || 0) * 100)}%` },
     { key: "damageMult", label: "傷害", fmt: (v) => `${Math.round(((Number(v) || 1) - 1) * 100)}%` },
-    { key: "critChance", label: "爆率", fmt: (v) => `${((Number(v) || 0) * 100).toFixed(1).replace(/\.0$/, "")}%` },
-    { key: "critMult", label: "爆傷", fmt: (v) => `${Math.round((Number(v) || 1) * 100)}%` },
+    { key: "critChance", label: "爆擊", fmt: (v) => `${((Number(v) || 0) * 100).toFixed(1).replace(/\.0$/, "")}%` },
+    { key: "critMult", label: "爆擊傷害", fmt: (v) => `${Math.round((Number(v) || 1) * 100)}%` },
+    { key: "pierceChance", label: "貫穿", fmt: (v) => `${((Number(v) || 0) * 100).toFixed(1).replace(/\.0$/, "")}%` },
+    { key: "extraProjectiles", label: "+投射物", fmt: (v) => `+${Math.round(Number(v) || 0)}` },
+    { key: "haste", label: "冷卻縮減", fmt: (v) => `${(Number(v) || 0).toFixed(1).replace(/\.0$/, "")}` },
+    { key: "doubleChance", label: "雙重詠唱", fmt: (v) => `${((Number(v) || 0) * 100).toFixed(1).replace(/\.0$/, "")}%` },
     { key: "areaMult", label: "範圍", fmt: (v) => `${Math.round(((Number(v) || 1) - 1) * 100)}%` },
-    { key: "speed", label: "跑速", fmt: (v) => `${Math.round(Number(v) || 0)}` },
-    { key: "speedMult", label: "移速%", fmt: (v) => `${Math.round(((Number(v) || 1) - 1) * 100)}%` },
-    { key: "flee", label: "迴避", fmt: (v) => `${((Number(v) || 0) * 100).toFixed(1).replace(/\.0$/, "")}%` },
-    { key: "damageReduction", label: "減傷", fmt: (v) => `${((Number(v) || 0) * 100).toFixed(1).replace(/\.0$/, "")}%` },
-    { key: "maxHp", label: "血量", fmt: (v) => `${Math.round(Number(v) || 0)}` },
-    { key: "regen", label: "回血", fmt: (v) => `${(Number(v) || 0).toFixed(1).replace(/\.0$/, "")}/s` },
-    { key: "def", label: "DEF", fmt: (v) => `${Math.round(Number(v) || 0)}` },
-    { key: "armor", label: "護甲", fmt: (v) => `${Math.round(Number(v) || 0)}` },
-    { key: "pickupRadius", label: "拾取", fmt: (v) => `${Math.round(Number(v) || 0)}` },
-    { key: "expMult", label: "經驗", fmt: (v) => `${Math.round(((Number(v) || 1) - 1) * 100)}%` },
-    { key: "zenyMult", label: "金幣", fmt: (v) => `${Math.round(((Number(v) || 1) - 1) * 100)}%` },
-    { key: "powerMelee", label: "近戰%", fmt: (v) => `+${Math.round((Number(v) || 0) * 100)}%` },
-    { key: "dotDmg", label: "持續傷", fmt: (v) => `+${Math.round((Number(v) || 0) * 100)}%` },
-    { key: "poisonDmg", label: "毒傷", fmt: (v) => `+${Math.round((Number(v) || 0) * 100)}%` },
-    { key: "freeChest", label: "免箱率", fmt: (v) => `${((Number(v) || 0) * 100).toFixed(1).replace(/\.0$/, "")}%` },
-    { key: "chestDiscount", label: "箱折扣", fmt: (v) => `${Math.round((Number(v) || 0) * 100)}%` },
-    { key: "extraGemChance", label: "雙寶石", fmt: (v) => `${((Number(v) || 0) * 100).toFixed(1).replace(/\.0$/, "")}%` },
+    { key: "reachMult", label: "近戰距離", fmt: (v) => `+${Math.round(((Number(v) || 1) - 1) * 100)}%` },
+    { key: "speed", label: "移動速度", fmt: (v) => `${Math.round(Number(v) || 0)}` },
+    { key: "speedMult", label: "速度", fmt: (v) => `${Math.round(((Number(v) || 1) - 1) * 100)}%` },
+    { key: "flee", label: "迴避", fmt: (v) => `${(Math.min(0.5, Number(v) || 0) * 100).toFixed(1).replace(/\.0$/, "")}%` },
+    { key: "damageReduction", label: "受到傷害", fmt: (v) => `-${(Math.min(0.6, Number(v) || 0) * 100).toFixed(1).replace(/\.0$/, "")}%` },
+    { key: "maxHp", label: "HP", fmt: (v) => `${Math.round(Number(v) || 0)}` },
+    { key: "regen", label: "回復", fmt: (v) => `${(Number(v) || 0).toFixed(1).replace(/\.0$/, "")}` },
+    { key: "def", label: "DEF", fmt: (v) => `${(Number(v) || 0).toFixed(1).replace(/\.0$/, "")}` },
+    { key: "armor", label: "裝甲", fmt: (v) => `${Math.round((Number(v) || 0) * 10) / 10}` },
+    { key: "lifesteal", label: "吸血", fmt: (v) => `${((Number(v) || 0) * 100).toFixed(1).replace(/\.0$/, "")}%` },
+    { key: "pickupRadius", label: "拾取範圍", fmt: (v) => `${Math.round(((Number(v) || 0) / 60) * 10) / 10}m` },
+    { key: "expMult", label: "EXP", fmt: (v) => `+${Math.round(((Number(v) || 1) - 1) * 100)}%` },
+    { key: "zenyMult", label: "Zeny", fmt: (v) => `+${Math.round(((Number(v) || 1) - 1) * 100)}%` },
+    { key: "powerMelee", label: "近戰威力", fmt: (v) => `+${Math.round((Number(v) || 0) * 100)}%` },
+    { key: "dotDmg", label: "持續傷害", fmt: (v) => `+${Math.round((Number(v) || 0) * 100)}%` },
+    { key: "poisonDmg", label: "毒傷害", fmt: (v) => `+${Math.round((Number(v) || 0) * 100)}%` },
+    { key: "freeChest", label: "免費寶箱", fmt: (v) => `${((Number(v) || 0) * 100).toFixed(1).replace(/\.0$/, "")}%` },
+    { key: "chestDiscount", label: "寶箱折扣", fmt: (v) => `${Math.round((Number(v) || 0) * 100)}%` },
+    { key: "extraGemChance", label: "額外寶石", fmt: (v) => `${((Number(v) || 0) * 100).toFixed(1).replace(/\.0$/, "")}%` },
     { key: "revives", label: "復活", fmt: (v) => `${Math.round(Number(v) || 0)}` },
     { key: "vit", label: "VIT", fmt: (v) => `${Math.round(Number(v) || 0)}` },
     { key: "int", label: "INT", fmt: (v) => `${Math.round(Number(v) || 0)}` },
@@ -74,12 +85,15 @@
             : [0, 0, 0],
         festivalIncense: Math.max(0, Math.floor(Number(p.festivalIncense) || 0)),
         fabPos: ["br", "tr", "tl", "bl", "tc"].includes(p.fabPos) ? p.fabPos : "br",
+        fabIconOnly: Boolean(p.fabIconOnly),
+        fabIcon: FAB_ICONS.includes(p.fabIcon) ? p.fabIcon : "⚙️",
         showCombatStats: Boolean(p.showCombatStats),
         selectedStats: Array.isArray(p.selectedStats)
           ? p.selectedStats.filter((k) => VALID_STAT_KEYS.has(k)).slice(0, 5)
           : [...defaultState.selectedStats],
         bellGuide: p.bellGuide !== undefined ? Boolean(p.bellGuide) : true,
         showPickupRing: Boolean(p.showPickupRing),
+        showAttackRing: Boolean(p.showAttackRing),
       };
     } catch {
       return { ...defaultState };
@@ -140,7 +154,7 @@
   function renderOverlay(game, inBattle) {
     const canvas = document.getElementById("ro-tb-canvas");
     if (!canvas) return;
-    const needDraw = inBattle && game?.state === "playing" && (state.showPickupRing || (state.bellGuide && activeBellEntry));
+    const needDraw = inBattle && game?.state === "playing" && (state.showPickupRing || state.showAttackRing || (state.bellGuide && activeBellEntry));
     if (!needDraw || !game?.world3d?.project || !game?.player) {
       if (canvas._dirty) {
         const c2d = canvas.getContext("2d");
@@ -169,8 +183,17 @@
 
     if (state.showPickupRing && game.stats?.pickupRadius) {
       const pr = Number(game.stats.pickupRadius);
-      drawWorldCircle(c2d, game, px, py - 20, pr, "rgba(92, 200, 255, 0.72)", [6, 5], 2);
-      drawWorldCircle(c2d, game, px, py - 20, pr * 3.5, "rgba(255, 213, 115, 0.35)", [4, 6], 1.5);
+      drawWorldCircle(c2d, game, px, py - 20, pr, "rgba(92, 200, 255, 0.78)", [6, 5], 2);
+    }
+
+    if (state.showAttackRing) {
+      const bw = game.weapons?.find((wItem) => wItem && wItem.id === game.basicAttack);
+      const rawR = typeof bw?.def?.range === "function" ? bw.def.range(bw.level) : (bw?.def?.range ?? bw?.range ?? 0);
+      const reach = (1 + (game.skillMod?.(game.basicAttack)?.reach || 0)) * (game.stats?.reachMult || 1);
+      const atkR = rawR > 0 ? rawR * reach + 30 : 0;
+      if (atkR > 0) {
+        drawWorldCircle(c2d, game, px, py - 20, atkR, "rgba(255, 213, 74, 0.72)", [6, 5], 2);
+      }
     }
 
     if (state.bellGuide && activeBellEntry) {
@@ -184,6 +207,7 @@
       if (!pScr || !bScr) return;
 
       const dist = Math.hypot(px - ctx.x, py - ctx.y);
+      const distM = Math.round((dist / 60) * 10) / 10;
       const sealed = Boolean(ctx.bell?.sealed);
       const inSafe = !sealed && dist < ctx.safeR - 4;
       const color = sealed ? "#ff5c38" : inSafe ? "#44e883" : "#ffd54a";
@@ -215,7 +239,7 @@
         c2d.fillStyle = color;
         c2d.strokeStyle = "rgba(8, 12, 24, 0.9)";
         c2d.lineWidth = 3;
-        const label = sealed ? `封印鐘 ${Math.round(dist)}m` : `鐘 ${Math.round(dist)}m`;
+        const label = sealed ? `封印鐘 ${distM}m` : `鐘 ${distM}m`;
         c2d.strokeText(label, ax + 12, ay + 4);
         c2d.fillText(label, ax + 12, ay + 4);
         c2d.restore();
@@ -462,7 +486,7 @@
       const hud = document.getElementById("ro-tb-hud");
       const inBattle = game?.stats && !document.getElementById("hud")?.classList.contains("hidden");
       if (hud) {
-        if (!state.showCombatStats || !inBattle) {
+        if (!state.showCombatStats || !inBattle || game?.state !== "playing") {
           hud.style.display = "none";
         } else {
           const now = performance.now();
@@ -664,7 +688,7 @@
         top: 120px;
         right: 8px;
         max-width: calc(100vw - 16px);
-        z-index: 99998;
+        z-index: 2;
         display: none;
         pointer-events: none;
         padding: 4px 8px;
@@ -697,6 +721,18 @@
         cursor: pointer;
         box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
         backdrop-filter: blur(6px);
+      }
+      #ro-tb-fab.icon-only {
+        width: 34px;
+        height: 34px;
+        padding: 0;
+        border-radius: 50%;
+        align-items: center;
+        justify-content: center;
+        font-size: 16px;
+      }
+      #ro-tb-fab.icon-only #ro-tb-badge {
+        display: none;
       }
       #ro-tb-fab:hover {
         background: rgba(28, 44, 80, 0.95);
@@ -876,7 +912,7 @@
     root.id = "ro-tb-root";
     root.innerHTML = `
       <button id="ro-tb-fab" type="button">
-        <span>⚙️ 工具箱</span>
+        <span id="ro-tb-fab-label">⚙️ 工具箱</span>
         <span id="ro-tb-badge" class="off">原版</span>
       </button>
     `;
@@ -947,6 +983,14 @@
             <div class="ro-tb-grid" id="ro-tb-pos-grid"></div>
           </div>
           <label class="ro-tb-chk">
+            <input type="checkbox" id="ro-tb-fab-icon-only" />
+            <span><b>按鈕只顯示圖示（迷你圓鈕，不擋技能列）</b></span>
+          </label>
+          <div class="ro-tb-row" style="margin:0 0 8px 20px;">
+            <span>圖示樣式：</span>
+            <div class="ro-tb-grid" id="ro-tb-icon-grid"></div>
+          </div>
+          <label class="ro-tb-chk">
             <input type="checkbox" id="ro-tb-show-stats" />
             <span><b>顯示戰鬥即時屬性小視窗</b>（自選最多 5 項：<b id="ro-tb-stat-cnt">4</b>/5）</span>
           </label>
@@ -957,7 +1001,11 @@
           </label>
           <label class="ro-tb-chk">
             <input type="checkbox" id="ro-tb-pickup-ring" />
-            <span><b>顯示拾取範圍圈</b>（天藍內圈：一般拾取 / 淡金外圈：裝備卡片吸附）</span>
+            <span><b>顯示拾取範圍圈</b>（天藍圈：一般拾取範圍）</span>
+          </label>
+          <label class="ro-tb-chk">
+            <input type="checkbox" id="ro-tb-attack-ring" />
+            <span><b>顯示普攻距離圈</b>（金黃圈：普攻距離 × 近戰範圍）</span>
           </label>
         </div>
 
@@ -976,7 +1024,7 @@
 
         <div class="ro-tb-row" style="margin-bottom:0;">
           <button type="button" class="ro-tb-btn warn" id="ro-tb-reset">全部重設為原版設定</button>
-          <span style="font-size:11px;color:#93a3c7;">設定自動記憶，不影響角色存檔</span>
+          <button type="button" class="ro-tb-btn active" id="ro-tb-close-bottom">關閉工具箱</button>
         </div>
       </div>
     `;
@@ -994,6 +1042,7 @@
     const speedGrid = document.getElementById("ro-tb-speed-grid");
     const dropGrid = document.getElementById("ro-tb-drop-grid");
     const posGrid = document.getElementById("ro-tb-pos-grid");
+    const iconGrid = document.getElementById("ro-tb-icon-grid");
     const statGrid = document.getElementById("ro-tb-stat-grid");
     const noPenaltyEl = document.getElementById("ro-tb-nopenalty");
     const skipRevealEl = document.getElementById("ro-tb-skip-reveal");
@@ -1002,9 +1051,11 @@
     const louyangEl = document.getElementById("ro-tb-louyang");
     const louyang100El = document.getElementById("ro-tb-louyang-100");
     const ms008El = document.getElementById("ro-tb-ms008");
+    const fabIconOnlyEl = document.getElementById("ro-tb-fab-icon-only");
     const showStatsEl = document.getElementById("ro-tb-show-stats");
     const bellGuideEl = document.getElementById("ro-tb-bell-guide");
     const pickupRingEl = document.getElementById("ro-tb-pickup-ring");
+    const attackRingEl = document.getElementById("ro-tb-attack-ring");
     const msgEl = document.getElementById("ro-tb-msg");
     const codeEl = document.getElementById("ro-tb-code");
     const fileEl = document.getElementById("ro-tb-file");
@@ -1051,9 +1102,16 @@
       louyang100El.checked = state.louyangSnake100;
       louyang100El.disabled = !state.louyangOnline;
       ms008El.checked = state.ms008Reward;
+      fabIconOnlyEl.checked = state.fabIconOnly;
       showStatsEl.checked = state.showCombatStats;
       bellGuideEl.checked = state.bellGuide;
       pickupRingEl.checked = state.showPickupRing;
+      attackRingEl.checked = state.showAttackRing;
+
+      const fabBtn = document.getElementById("ro-tb-fab");
+      const fabLabel = document.getElementById("ro-tb-fab-label");
+      fabBtn.classList.toggle("icon-only", state.fabIconOnly);
+      fabLabel.textContent = state.fabIconOnly ? state.fabIcon : `${state.fabIcon} 工具箱`;
 
       root.className = `pos-${state.fabPos}`;
       if (!state.showCombatStats) hudEl.style.display = "none";
@@ -1074,10 +1132,27 @@
       for (const btn of posGrid.querySelectorAll("button")) {
         btn.classList.toggle("active", state.fabPos === btn.dataset.val);
       }
+      for (const btn of iconGrid.querySelectorAll("button")) {
+        btn.classList.toggle("active", state.fabIcon === btn.dataset.val);
+      }
       document.getElementById("ro-tb-stat-cnt").textContent = String(state.selectedStats.length);
       for (const btn of statGrid.querySelectorAll("button")) {
         btn.classList.toggle("active", state.selectedStats.includes(btn.dataset.val));
       }
+    }
+
+    for (const ic of FAB_ICONS) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "ro-tb-btn";
+      b.dataset.val = ic;
+      b.textContent = ic;
+      b.onclick = () => {
+        state.fabIcon = ic;
+        saveState();
+        refreshUI();
+      };
+      iconGrid.appendChild(b);
     }
 
     for (const def of STAT_DEFS) {
@@ -1158,9 +1233,11 @@
     louyangEl.onchange = () => { state.louyangOnline = louyangEl.checked; saveState(); refreshUI(); };
     louyang100El.onchange = () => { state.louyangSnake100 = louyang100El.checked; saveState(); refreshUI(); };
     ms008El.onchange = () => { state.ms008Reward = ms008El.checked; saveState(); refreshUI(); };
+    fabIconOnlyEl.onchange = () => { state.fabIconOnly = fabIconOnlyEl.checked; saveState(); refreshUI(); };
     showStatsEl.onchange = () => { state.showCombatStats = showStatsEl.checked; saveState(); refreshUI(); };
     bellGuideEl.onchange = () => { state.bellGuide = bellGuideEl.checked; saveState(); refreshUI(); };
     pickupRingEl.onchange = () => { state.showPickupRing = pickupRingEl.checked; saveState(); refreshUI(); };
+    attackRingEl.onchange = () => { state.showAttackRing = attackRingEl.checked; saveState(); refreshUI(); };
 
     const openModal = () => {
       modalOpen = true;
@@ -1174,9 +1251,27 @@
 
     document.getElementById("ro-tb-fab").onclick = openModal;
     document.getElementById("ro-tb-close").onclick = closeModal;
+    document.getElementById("ro-tb-close-bottom").onclick = closeModal;
     modal.onclick = (e) => {
       if (e.target === modal) closeModal();
     };
+    window.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && modalOpen) closeModal();
+    });
+
+    const gameHudEl = document.getElementById("hud");
+    if (gameHudEl && typeof MutationObserver !== "undefined") {
+      new MutationObserver(() => {
+        if (gameHudEl.classList.contains("hidden")) {
+          hudEl.style.display = "none";
+          if (canvasEl._dirty) {
+            const c2d = canvasEl.getContext("2d");
+            c2d && c2d.clearRect(0, 0, canvasEl.width, canvasEl.height);
+            canvasEl._dirty = false;
+          }
+        }
+      }).observe(gameHudEl, { attributes: true, attributeFilter: ["class"] });
+    }
 
     document.getElementById("ro-tb-reset").onclick = () => {
       const keepBalls = state.festivalBalls;
