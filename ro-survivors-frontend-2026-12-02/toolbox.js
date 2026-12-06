@@ -564,6 +564,19 @@
       return "sent";
     },
     tickStats(game) {
+      if (game && typeof game.advance === "function" && !game._roTbAdvWrapped) {
+        const origAdvance = game.advance.bind(game);
+        game.advance = (dt) => {
+          if (dt > 0.075 && state.speed !== null && state.speed > 5) {
+            const chunks = Math.min(4, Math.ceil(dt / 0.06));
+            const part = dt / chunks;
+            for (let i = 0; i < chunks; i++) origAdvance(part);
+          } else {
+            origAdvance(dt);
+          }
+        };
+        game._roTbAdvWrapped = true;
+      }
       const hud = document.getElementById("ro-tb-hud");
       const inBattle = game?.stats && !document.getElementById("hud")?.classList.contains("hidden");
       if (hud) {
@@ -1153,7 +1166,7 @@
         </div>
 
         <div class="ro-tb-sec">
-          <h4><span>📜 版本更新內容</span><span id="ro-tb-news-ver" style="color:#ffe39a;">v1.11</span></h4>
+          <h4><span>📜 版本更新內容</span><span id="ro-tb-news-ver" style="color:#ffe39a;">v1.12</span></h4>
           <div class="ro-tb-grid" id="ro-tb-news-tabs" style="margin-bottom:8px;"></div>
           <div id="ro-tb-news-body" style="background:rgba(12,15,24,0.72);color:#f3efe6;border:1px solid rgba(255,255,255,0.12);border-radius:8px;padding:8px 10px;font-size:11.5px;line-height:1.55;max-height:170px;overflow-y:auto;"></div>
         </div>
@@ -1167,6 +1180,13 @@
     document.body.appendChild(modal);
 
     const TOOLBOX_CHANGELOG = [
+      {
+        ver: "v1.12",
+        date: "2026-12-06",
+        items: [
+          ["修正", "於工具箱內自動分段包裝 game.advance，在不修改遊戲原程式下突破每幀 5 步上限，讓 x6～x10 倍速真正生效。"],
+        ],
+      },
       {
         ver: "v1.11",
         date: "2026-12-06",
