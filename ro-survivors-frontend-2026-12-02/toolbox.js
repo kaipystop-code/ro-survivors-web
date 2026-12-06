@@ -596,7 +596,7 @@
                   const ws = Array.isArray(game.weapons) ? game.weapons : [];
                   if (ws.length === 0) return `<div style="grid-column:1/-1;">${statLabel(d)} <b>1</b></div>`;
                   return ws
-                    .map((w) => {
+                    .map((w, idx) => {
                       let tgts = 1;
                       let cnt = null;
                       try {
@@ -611,11 +611,11 @@
                           cnt = Number(w.count(game)) || 1;
                         }
                       } catch {}
-                      const nm = w.id === game.weaponBasic
+                      const nm = (idx === 0 || w.id === game.weaponBasic)
                         ? tl("普攻", "Basic", "通常")
                         : (gameAccountApi?.skillName ? gameAccountApi.skillName(w.id) : w.id);
-                      const cntPart = cnt !== null ? ` · ${tl("數量", "Qty", "数")} <b>${cnt}</b>` : "";
-                      return `<div style="grid-column:1/-1;">${nm} ${tl("目標", "Tgt", "目標")} <b>${tgts}</b>${cntPart}</div>`;
+                      const cntPart = cnt !== null ? ` ${tl("量", "Q", "数")}<b>${cnt}</b>` : "";
+                      return `<div style="grid-column:1/-1;">${nm} ${tl("目", "T", "目")}<b>${tgts}</b>${cntPart}</div>`;
                     })
                     .join("");
                 }
@@ -1139,6 +1139,7 @@
             <input type="checkbox" id="ro-tb-attack-ring" />
             <span><b>顯示普攻距離圈</b>（金黃圈：普攻距離 × 近戰範圍）</span>
           </label>
+          <button type="button" class="ro-tb-btn primary" id="ro-tb-clear-new" style="width:100%;margin-top:4px;">✨ 一鍵清除所有裝備「新」標籤</button>
         </div>
 
         <div class="ro-tb-sec">
@@ -1173,7 +1174,7 @@
         </div>
 
         <div class="ro-tb-sec">
-          <h4><span>📜 版本更新內容</span><span id="ro-tb-news-ver" style="color:#ffe39a;">v1.14</span></h4>
+          <h4><span>📜 版本更新內容</span><span id="ro-tb-news-ver" style="color:#ffe39a;">v1.15</span></h4>
           <div class="ro-tb-grid" id="ro-tb-news-tabs" style="margin-bottom:8px;"></div>
           <div id="ro-tb-news-body" style="background:rgba(12,15,24,0.72);color:#f3efe6;border:1px solid rgba(255,255,255,0.12);border-radius:8px;padding:8px 10px;font-size:11.5px;line-height:1.55;max-height:170px;overflow-y:auto;"></div>
         </div>
@@ -1187,6 +1188,14 @@
     document.body.appendChild(modal);
 
     const TOOLBOX_CHANGELOG = [
+      {
+        ver: "v1.15",
+        date: "2026-12-06",
+        items: [
+          ["調整", "戰鬥小視窗第一個技能統一顯示「普攻」，目標／數量縮短為「目2 量3」緊湊格式，避免手機直立畫面過長。"],
+          ["新增", "新增「✨ 一鍵清除所有裝備「新」標籤」按鈕，可一次清除倉庫所有新掉落裝備的「新」標記。"],
+        ],
+      },
       {
         ver: "v1.14",
         date: "2026-12-06",
@@ -2054,6 +2063,7 @@
         if (def) b.textContent = statLabel(def);
       }
 
+      document.getElementById("ro-tb-clear-new").textContent = tl("✨ 一鍵清除所有裝備「新」標籤", "✨ Clear All 'New' Gear Tags", "✨ 装備の「新」マークを一括消去");
       document.getElementById("ro-tb-dl").textContent = tl("下載存檔 (.json)", "Download (.json)", "保存 (.json)");
       document.getElementById("ro-tb-ul-btn").textContent = tl("上傳存檔 (.json)", "Upload (.json)", "読込 (.json)");
       document.getElementById("ro-tb-copy").textContent = tl("複製存檔碼", "Copy Code", "コードコピー");
@@ -2094,6 +2104,30 @@
         if (verEl && !verEl.textContent) verEl.textContent = TOOLBOX_CHANGELOG[0].ver;
       }
     }
+
+    document.getElementById("ro-tb-clear-new").onclick = () => {
+      try {
+        const doc = readAccount();
+        let cleared = 0;
+        if (Array.isArray(doc.inventory)) {
+          for (const it of doc.inventory) {
+            if (it && it.isNew) {
+              delete it.isNew;
+              cleared++;
+            }
+          }
+        }
+        if (cleared > 0) writeAccount(doc);
+        document.querySelectorAll('#charpanel .has-new, .item-cell.has-new').forEach((el) => el.classList.remove("has-new"));
+        showMsg(
+          cleared > 0
+            ? tl(`已清除 ${cleared} 件裝備的「新」標籤（重開裝備欄即更新）。`, `Cleared 'New' tag on ${cleared} items.`, `${cleared} 件の新マークを消去しました。`)
+            : tl("目前沒有任何未看過的「新」裝備標籤。", "No 'New' gear tags found.", "未確認の新マークはありません。")
+        );
+      } catch (err) {
+        showMsg(tl("清除失敗：", "Failed: ", "失敗: ") + err.message, true);
+      }
+    };
 
     window.addEventListener("ro-lang", () => {
       applyLang();
