@@ -1081,7 +1081,25 @@
         </div>
 
         <div class="ro-tb-sec">
-          <h4><span>📜 版本更新內容</span><span id="ro-tb-news-ver" style="color:#ffe39a;">v1.7</span></h4>
+          <h4><span>☁️ GitHub 雲端存檔（私密 Gist）</span><span id="ro-tb-cloud-badge" style="color:#9eb5e8;">未綁定</span></h4>
+          <div style="display:flex;gap:6px;margin-bottom:8px;">
+            <input type="password" id="ro-tb-cloud-token" placeholder="貼上 GitHub Token（只需勾選 gist 權限）" style="flex:1;min-width:0;padding:6px 8px;border-radius:7px;border:1px solid rgba(255,255,255,0.18);background:rgba(0,0,0,0.35);color:#f3efe6;font-size:11.5px;" />
+            <button type="button" class="ro-tb-btn primary" id="ro-tb-cloud-save-tok" style="padding:6px 10px;">綁定</button>
+            <button type="button" class="ro-tb-btn warn" id="ro-tb-cloud-clear" style="padding:6px 10px;">清除</button>
+          </div>
+          <div class="ro-tb-grid" style="margin-bottom:8px;">
+            <button type="button" class="ro-tb-btn primary" id="ro-tb-cloud-push">☁️ 立即備份到雲端</button>
+            <button type="button" class="ro-tb-btn" id="ro-tb-cloud-pull">⬇️ 從雲端還原</button>
+          </div>
+          <label class="ro-tb-chk">
+            <input type="checkbox" id="ro-tb-cloud-auto" />
+            <span><b>自動雲端同步</b>（存檔變動後 3 秒自動備份到您的私密 Gist）</span>
+          </label>
+          <div class="ro-tb-msg" id="ro-tb-cloud-msg" style="color:#cfe0ff;"></div>
+        </div>
+
+        <div class="ro-tb-sec">
+          <h4><span>📜 版本更新內容</span><span id="ro-tb-news-ver" style="color:#ffe39a;">v1.8</span></h4>
           <div class="ro-tb-grid" id="ro-tb-news-tabs" style="margin-bottom:8px;"></div>
           <div id="ro-tb-news-body" style="background:rgba(12,15,24,0.72);color:#f3efe6;border:1px solid rgba(255,255,255,0.12);border-radius:8px;padding:8px 10px;font-size:11.5px;line-height:1.55;max-height:170px;overflow-y:auto;"></div>
         </div>
@@ -1095,6 +1113,14 @@
     document.body.appendChild(modal);
 
     const TOOLBOX_CHANGELOG = [
+      {
+        ver: "v1.8",
+        date: "2026-12-06",
+        items: [
+          ["新增", "加入「☁️ GitHub 雲端存檔（私密 Gist）」功能：貼上自己的 gist Token 即可一鍵備份、從雲端還原，並支援存檔變動後 3 秒自動同步。"],
+          ["改善", "自動同步加入空存檔防呆保護，避免本地尚未載入或為空時覆蓋雲端既有進度。"],
+        ],
+      },
       {
         ver: "v1.7",
         date: "2026-12-06",
@@ -1552,6 +1578,259 @@
       }
     };
 
+    // === GitHub Gist Cloud Save ===
+    const CLOUD_KEY = "ro_toolbox_cloud_v1";
+    const GIST_FILENAME = "ro-survivors-cloud-save.json";
+    const GIST_DESC = "RO Survivors Cloud Save (Toolbox)";
+    const cloudTokenEl = document.getElementById("ro-tb-cloud-token");
+    const cloudBadgeEl = document.getElementById("ro-tb-cloud-badge");
+    const cloudAutoEl = document.getElementById("ro-tb-cloud-auto");
+    const cloudMsgEl = document.getElementById("ro-tb-cloud-msg");
+
+    function loadCloudCfg() {
+      try {
+        const raw = localStorage.getItem(CLOUD_KEY);
+        if (raw) {
+          const obj = JSON.parse(raw);
+          return {
+            token: typeof obj.token === "string" ? obj.token : "",
+            gistId: typeof obj.gistId === "string" ? obj.gistId : "",
+            autoSync: obj.autoSync !== false,
+            lastSyncAt: typeof obj.lastSyncAt === "string" ? obj.lastSyncAt : "",
+          };
+        }
+      } catch {}
+      return { token: "", gistId: "", autoSync: true, lastSyncAt: "" };
+    }
+    let cloudCfg = loadCloudCfg();
+    function saveCloudCfg() {
+      try { localStorage.setItem(CLOUD_KEY, JSON.stringify(cloudCfg)); } catch {}
+    }
+    function showCloudMsg(text, isErr) {
+      cloudMsgEl.textContent = text || "";
+      cloudMsgEl.style.color = isErr ? "#ffb4ae" : "#cfe0ff";
+    }
+    function refreshCloudUI() {
+      const hasTok = Boolean(cloudCfg.token && cloudCfg.token.trim());
+      cloudTokenEl.value = hasTok ? cloudCfg.token : "";
+      cloudAutoEl.checked = Boolean(cloudCfg.autoSync);
+      if (!hasTok) {
+        cloudBadgeEl.textContent = "未綁定";
+        cloudBadgeEl.style.color = "#9eb5e8";
+      } else if (cloudCfg.lastSyncAt) {
+        const t = new Date(cloudCfg.lastSyncAt);
+        const hhmm = isNaN(t.getTime()) ? "" : t.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+        cloudBadgeEl.textContent = hhmm ? `已同步 ${hhmm}` : "已綁定";
+        cloudBadgeEl.style.color = "#8ef0b8";
+      } else {
+        cloudBadgeEl.textContent = "已綁定";
+        cloudBadgeEl.style.color = "#8ef0b8";
+      }
+    }
+
+    async function ghFetch(url, opts = {}) {
+      const tok = (cloudCfg.token || "").trim();
+      if (!tok) throw new Error("請先貼上並綁定 GitHub Token");
+      const res = await fetch(url, {
+        ...opts,
+        headers: {
+          "Accept": "application/vnd.github+json",
+          "Authorization": `Bearer ${tok}`,
+          "Content-Type": "application/json",
+          ...(opts.headers || {}),
+        },
+      });
+      if (!res.ok) {
+        let detail = "";
+        try { const j = await res.json(); detail = j.message || ""; } catch {}
+        throw new Error(`GitHub API ${res.status}${detail ? "：" + detail : ""}`);
+      }
+      return res.json();
+    }
+
+    async function findExistingGist() {
+      if (cloudCfg.gistId) {
+        try {
+          const g = await ghFetch(`https://api.github.com/gists/${encodeURIComponent(cloudCfg.gistId)}`);
+          if (g && g.files && g.files[GIST_FILENAME]) return g;
+        } catch {}
+      }
+      const list = await ghFetch("https://api.github.com/gists?per_page=100");
+      if (Array.isArray(list)) {
+        const hit = list.find((g) => g && g.files && g.files[GIST_FILENAME]);
+        if (hit) {
+          cloudCfg.gistId = hit.id;
+          saveCloudCfg();
+          return ghFetch(`https://api.github.com/gists/${encodeURIComponent(hit.id)}`);
+        }
+      }
+      return null;
+    }
+
+    function hasNonEmptySave(saveObj) {
+      const keys = saveObj && saveObj.keys ? saveObj.keys : {};
+      const acctRaw = keys[ACCOUNT_KEY];
+      if (!acctRaw) return Object.keys(keys).length > 0;
+      try {
+        const acct = JSON.parse(acctRaw);
+        const hasInv = Array.isArray(acct.inventory) && acct.inventory.length > 0;
+        const hasCards = acct.cards && Object.keys(acct.cards).length > 0;
+        const hasKafra = Number(acct.kafra) > 0;
+        const hasMats = acct.materials && Object.keys(acct.materials).length > 0;
+        const hasJewels = acct.jewels && Object.keys(acct.jewels).length > 0;
+        return hasInv || hasCards || hasKafra || hasMats || hasJewels;
+      } catch {
+        return true;
+      }
+    }
+
+    let cloudSyncBusy = false;
+    async function pushToCloud(isAuto = false) {
+      if (cloudSyncBusy) return;
+      const saveObj = collectGameSaves();
+      const keyCount = Object.keys(saveObj.keys).length;
+      if (keyCount === 0) {
+        if (!isAuto) showCloudMsg("目前沒有可備份的本地存檔。", true);
+        return;
+      }
+      if (isAuto && !hasNonEmptySave(saveObj)) {
+        return;
+      }
+      cloudSyncBusy = true;
+      try {
+        if (!isAuto) showCloudMsg("正在備份至 GitHub 私密 Gist…");
+        const content = JSON.stringify(saveObj, null, 2);
+        const existing = await findExistingGist();
+        if (existing) {
+          await ghFetch(`https://api.github.com/gists/${encodeURIComponent(existing.id)}`, {
+            method: "PATCH",
+            body: JSON.stringify({
+              description: GIST_DESC,
+              files: { [GIST_FILENAME]: { content } },
+            }),
+          });
+        } else {
+          const created = await ghFetch("https://api.github.com/gists", {
+            method: "POST",
+            body: JSON.stringify({
+              description: GIST_DESC,
+              public: false,
+              files: { [GIST_FILENAME]: { content } },
+            }),
+          });
+          cloudCfg.gistId = created.id;
+        }
+        cloudCfg.lastSyncAt = new Date().toISOString();
+        saveCloudCfg();
+        refreshCloudUI();
+        showCloudMsg(`${isAuto ? "自動同步完成" : "雲端備份完成"}（共 ${keyCount} 筆資料）。`);
+      } catch (err) {
+        if (!isAuto) showCloudMsg("雲端備份失敗：" + err.message, true);
+      } finally {
+        cloudSyncBusy = false;
+      }
+    }
+
+    async function pullFromCloud() {
+      try {
+        showCloudMsg("正在從 GitHub 讀取雲端存檔…");
+        const g = await findExistingGist();
+        if (!g || !g.files || !g.files[GIST_FILENAME]) {
+          showCloudMsg("找不到雲端存檔（此帳號尚未建立過私密 Gist 備份）。", true);
+          return;
+        }
+        const f = g.files[GIST_FILENAME];
+        let rawText = f.content || "";
+        if (f.truncated && f.raw_url) {
+          const r = await fetch(f.raw_url);
+          if (!r.ok) throw new Error("無法下載完整 Gist 內容");
+          rawText = await r.text();
+        }
+        const parsed = JSON.parse(rawText);
+        const count = parsed?.keys ? Object.keys(parsed.keys).length : 0;
+        const when = parsed?.exportedAt ? new Date(parsed.exportedAt).toLocaleString() : "未知時間";
+        if (!confirm(`確定要從雲端還原存檔嗎？\n備份時間：${when}\n資料筆數：${count} 筆\n（將覆蓋目前瀏覽器的進度並重新整理頁面）`)) {
+          showCloudMsg("已取消還原。");
+          return;
+        }
+        applyImportedSave(parsed);
+        location.reload();
+      } catch (err) {
+        showCloudMsg("雲端還原失敗：" + err.message, true);
+      }
+    }
+
+    document.getElementById("ro-tb-cloud-save-tok").onclick = async () => {
+      const tok = cloudTokenEl.value.trim();
+      if (!tok) {
+        showCloudMsg("請先貼上 GitHub Token。", true);
+        return;
+      }
+      cloudCfg.token = tok;
+      cloudCfg.gistId = "";
+      saveCloudCfg();
+      refreshCloudUI();
+      try {
+        showCloudMsg("正在驗證 Token 並搜尋雲端存檔…");
+        const g = await findExistingGist();
+        refreshCloudUI();
+        if (g) {
+          showCloudMsg("綁定成功！已找到您既有的雲端存檔（可按「從雲端還原」或「立即備份」）。");
+        } else {
+          showCloudMsg("綁定成功！目前尚無雲端存檔，可按「立即備份到雲端」建立。");
+        }
+      } catch (err) {
+        showCloudMsg("Token 驗證失敗：" + err.message, true);
+      }
+    };
+
+    document.getElementById("ro-tb-cloud-clear").onclick = () => {
+      cloudCfg = { token: "", gistId: "", autoSync: true, lastSyncAt: "" };
+      saveCloudCfg();
+      refreshCloudUI();
+      showCloudMsg("已清除本機儲存的 GitHub Token。");
+    };
+
+    document.getElementById("ro-tb-cloud-push").onclick = () => pushToCloud(false);
+    document.getElementById("ro-tb-cloud-pull").onclick = () => pullFromCloud();
+    cloudAutoEl.onchange = () => {
+      cloudCfg.autoSync = cloudAutoEl.checked;
+      saveCloudCfg();
+      showCloudMsg(cloudCfg.autoSync ? "已開啟自動雲端同步。" : "已關閉自動雲端同步。");
+    };
+
+    // Debounced auto-sync when ro-survivors* localStorage changes
+    let lastSaveSnapshot = "";
+    function snapshotGameSaves() {
+      try {
+        const parts = [];
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (k && k !== STORAGE_KEY && k.startsWith("ro-survivors")) {
+            parts.push(k + "=" + (localStorage.getItem(k) || ""));
+          }
+        }
+        parts.sort();
+        return parts.join("|");
+      } catch {
+        return "";
+      }
+    }
+    lastSaveSnapshot = snapshotGameSaves();
+    let autoSyncTimer = null;
+    setInterval(() => {
+      if (!cloudCfg.autoSync || !cloudCfg.token) return;
+      const cur = snapshotGameSaves();
+      if (cur && cur !== lastSaveSnapshot) {
+        lastSaveSnapshot = cur;
+        if (autoSyncTimer) clearTimeout(autoSyncTimer);
+        autoSyncTimer = setTimeout(() => {
+          pushToCloud(true);
+        }, 3000);
+      }
+    }, 5000);
+
+    refreshCloudUI();
     refreshUI();
   }
 
