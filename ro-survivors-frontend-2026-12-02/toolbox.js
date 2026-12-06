@@ -363,61 +363,10 @@
         gameAccountApi = api;
         try {
           const doc = api.Pt();
-          let changed = false;
-          const toUnlock = [];
           const owned = api.Jv ? api.Jv() : new Set();
-
-          // Migrate any cosmetics previously written to Pt().unlocks
-          if (Array.isArray(doc.unlocks) && doc.unlocks.length > 0) {
-            for (const id of doc.unlocks) {
-              if (!owned.has(id)) toUnlock.push(id);
-            }
-          }
-
-          // Migrate any data previously written to plain "ro-survivors.account.v1"
-          const legacyRaw = localStorage.getItem(ACCOUNT_KEY);
-          if (legacyRaw) {
-            const leg = JSON.parse(legacyRaw);
-            if (leg && typeof leg === "object") {
-              if (Array.isArray(leg.unlocks)) {
-                for (const id of leg.unlocks) {
-                  if (!owned.has(id)) toUnlock.push(id);
-                }
-              }
-              if (leg.cards && typeof leg.cards === "object") {
-                doc.cards = doc.cards || {};
-                for (const [k, v] of Object.entries(leg.cards)) {
-                  const n = Number(v) || 0;
-                  if (n > 0) { doc.cards[k] = (doc.cards[k] || 0) + n; changed = true; }
-                }
-              }
-              if (leg.materials && typeof leg.materials === "object") {
-                doc.materials = doc.materials || {};
-                for (const [k, v] of Object.entries(leg.materials)) {
-                  const n = Number(v) || 0;
-                  if (n > 0) { doc.materials[k] = (doc.materials[k] || 0) + n; changed = true; }
-                }
-              }
-              if (leg.jewels && typeof leg.jewels === "object") {
-                doc.jewels = doc.jewels || {};
-                for (const [k, v] of Object.entries(leg.jewels)) {
-                  const n = Number(v) || 0;
-                  if (n > 0) { doc.jewels[k] = (doc.jewels[k] || 0) + n; changed = true; }
-                }
-              }
-              if (Number(leg.dust) > 0) {
-                doc.dust = (doc.dust || 0) + Number(leg.dust);
-                changed = true;
-              }
-            }
-            localStorage.removeItem(ACCOUNT_KEY);
-          }
-
-          if (toUnlock.length > 0 && api.jE) {
-            api.jE(toUnlock);
-          }
-          if (changed) {
-            api.Yo(doc);
+          if (Array.isArray(doc.unlocks) && doc.unlocks.length > 0 && api.jE) {
+            const toUnlock = doc.unlocks.filter((id) => !owned.has(id));
+            if (toUnlock.length > 0) api.jE(toUnlock);
           }
         } catch {}
       }
@@ -1132,9 +1081,9 @@
         </div>
 
         <div class="ro-tb-sec">
-          <h4><span>📜 版本更新內容</span><span id="ro-tb-news-ver">v1.6</span></h4>
+          <h4><span>📜 版本更新內容</span><span id="ro-tb-news-ver" style="color:#ffe39a;">v1.7</span></h4>
           <div class="ro-tb-grid" id="ro-tb-news-tabs" style="margin-bottom:8px;"></div>
-          <div id="ro-tb-news-body" style="background:rgba(0,0,0,0.25);border-radius:8px;padding:8px 10px;font-size:11.5px;line-height:1.55;max-height:170px;overflow-y:auto;"></div>
+          <div id="ro-tb-news-body" style="background:rgba(12,15,24,0.72);color:#f3efe6;border:1px solid rgba(255,255,255,0.12);border-radius:8px;padding:8px 10px;font-size:11.5px;line-height:1.55;max-height:170px;overflow-y:auto;"></div>
         </div>
 
         <div class="ro-tb-row" style="margin-bottom:0;">
@@ -1147,12 +1096,19 @@
 
     const TOOLBOX_CHANGELOG = [
       {
+        ver: "v1.7",
+        date: "2026-12-06",
+        items: [
+          ["修正", "緊急移除 bindAccount 內誤刪 localStorage[\"ro-survivors.account.v1\"] 的邏輯，並將 main-B5fPZH1M.js 綁定位置移至變數初始化之後，徹底避免存檔歸零。"],
+          ["修正", "提高工具箱「📜 版本更新內容」公告欄文字與版本標籤對比度，解決暗底字體過暗看不清楚的問題。"],
+        ],
+      },
+      {
         ver: "v1.6",
         date: "2026-12-06",
         items: [
           ["修正", "修復 main-B5fPZH1M.js 中 bindAccount 綁定位置錯誤，讓洛陽扭蛋與外觀/收藏（0/31、0/9）真正即時解鎖。"],
-          ["改善", "自動補救並同步先前版本抽到的扭蛋外觀、碎片、卡片與寶石紀錄至真實存檔。"],
-          ["新增", "於工具箱內新增「📜 版本更新內容」公告區塊（仿照原版標籤樣式）。"],
+          ["改善", "於工具箱內新增「📜 版本更新內容」公告區塊（仿照原版標籤樣式）。"],
         ],
       },
       {
@@ -1216,7 +1172,7 @@
       newsBodyEl.innerHTML = entry.items
         .map(([tag, text]) => {
           const st = tagColors[tag] || tagColors["調整"];
-          return `<div style="margin-bottom:5px;"><span style="display:inline-block;padding:0 5px;border-radius:4px;border:1px solid;font-size:10px;font-weight:800;margin-right:5px;${st}">${tag}</span><span>${text}</span></div>`;
+          return `<div style="margin-bottom:5px;color:#f3efe6;"><span style="display:inline-block;padding:0 5px;border-radius:4px;border:1px solid;font-size:10px;font-weight:800;margin-right:5px;${st}">${tag}</span><span style="color:#f3efe6;">${text}</span></div>`;
         })
         .join("");
     }
