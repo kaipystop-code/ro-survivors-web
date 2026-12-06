@@ -99,7 +99,7 @@
       if (!raw) return { ...defaultState };
       const p = JSON.parse(raw);
       return {
-        speed: [1, 2, 3, 4, 5].includes(p.speed) ? p.speed : null,
+        speed: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].includes(p.speed) ? p.speed : null,
         noSpeedPenalty: Boolean(p.noSpeedPenalty),
         drop: Number.isFinite(p.drop) && p.drop >= 1 && p.drop <= 10 ? Math.round(p.drop) : null,
         bossDrop: Number.isFinite(p.bossDrop) && p.bossDrop >= 1 && p.bossDrop <= 10 ? Math.round(p.bossDrop) : null,
@@ -214,7 +214,8 @@
     const py = game.player.y;
 
     if (state.showPickupRing && game.stats?.pickupRadius) {
-      const pr = Number(game.stats.pickupRadius);
+      const pickupBuff = typeof game.buffValue === "function" ? (Number(game.buffValue("pickup")) || 0) : 0;
+      const pr = Number(game.stats.pickupRadius) + pickupBuff;
       drawWorldCircle(c2d, game, px, py - 20, pr, "rgba(92, 200, 255, 0.78)", [6, 5], 2);
     }
 
@@ -581,17 +582,27 @@
                 if (d.isSkillTargets) {
                   const ws = Array.isArray(game.weapons) ? game.weapons : [];
                   if (ws.length === 0) return `<div style="grid-column:1/-1;">${statLabel(d)} <b>1</b></div>`;
-                  const segs = ws.map((w) => {
-                    const extra = (w.up?.targets || 0) + (typeof w.mod === "function" ? (w.mod(game)?.targets || 0) : 0);
-                    const total = 1 + extra;
-                    const nm = w.id === game.weaponBasic
-                      ? tl("普攻", "Basic", "通常")
-                      : (gameAccountApi?.skillName ? gameAccountApi.skillName(w.id) : w.id);
-                    return `${nm} <b>${total}</b>`;
-                  });
-                  return `<div style="grid-column:1/-1;white-space:normal;line-height:1.35;">${statLabel(d)}: ${segs.join(" · ")}</div>`;
+                  return ws
+                    .map((w) => {
+                      let total = 1;
+                      try {
+                        if (typeof w.targets === "function") {
+                          total = Number(w.targets(game)) || 1;
+                        } else {
+                          total = 1 + (w.up?.targets || 0) + (typeof w.mod === "function" ? (w.mod(game)?.targets || 0) : 0);
+                        }
+                      } catch {}
+                      const nm = w.id === game.weaponBasic
+                        ? tl("普攻", "Basic", "通常")
+                        : (gameAccountApi?.skillName ? gameAccountApi.skillName(w.id) : w.id);
+                      return `<div style="grid-column:1/-1;">${nm} ${tl("目標", "Targets", "目標")} <b>${total}</b></div>`;
+                    })
+                    .join("");
                 }
-                return `<div>${statLabel(d)} <b>${d.fmt(st[d.key])}</b></div>`;
+                const rawVal = d.key === "pickupRadius"
+                  ? (Number(st[d.key]) || 0) + (typeof game.buffValue === "function" ? (Number(game.buffValue("pickup")) || 0) : 0)
+                  : st[d.key];
+                return `<div>${statLabel(d)} <b>${d.fmt(rawVal)}</b></div>`;
               });
             hud.style.display = "block";
             hud.innerHTML = items.join("");
@@ -1142,7 +1153,7 @@
         </div>
 
         <div class="ro-tb-sec">
-          <h4><span>📜 版本更新內容</span><span id="ro-tb-news-ver" style="color:#ffe39a;">v1.10</span></h4>
+          <h4><span>📜 版本更新內容</span><span id="ro-tb-news-ver" style="color:#ffe39a;">v1.11</span></h4>
           <div class="ro-tb-grid" id="ro-tb-news-tabs" style="margin-bottom:8px;"></div>
           <div id="ro-tb-news-body" style="background:rgba(12,15,24,0.72);color:#f3efe6;border:1px solid rgba(255,255,255,0.12);border-radius:8px;padding:8px 10px;font-size:11.5px;line-height:1.55;max-height:170px;overflow-y:auto;"></div>
         </div>
@@ -1156,6 +1167,15 @@
     document.body.appendChild(modal);
 
     const TOOLBOX_CHANGELOG = [
+      {
+        ver: "v1.11",
+        date: "2026-12-06",
+        items: [
+          ["新增", "戰鬥倍速選項擴展為 原版 / x1～x10。"],
+          ["修正", "戰鬥小視窗「目標數」改為呼叫遊戲原生 w.targets(game)（支援升級/天賦/詞綴覆寫），並改為普攻與各技能各自獨立一列顯示。"],
+          ["修正", "戰鬥小視窗與拾取範圍圈皆補上局內拾取增益 buffValue(\"pickup\")，與實際拾取距離完全一致。"],
+        ],
+      },
       {
         ver: "v1.10",
         date: "2026-12-06",
@@ -1486,7 +1506,7 @@
       posGrid.appendChild(b);
     }
 
-    for (const s of [null, 1, 2, 3, 4, 5]) {
+    for (const s of [null, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) {
       const b = document.createElement("button");
       b.type = "button";
       b.className = "ro-tb-btn";
@@ -1913,9 +1933,9 @@
 
       const speedNote = secs[0]?.querySelector(".ro-tb-note");
       if (speedNote) speedNote.textContent = tl(
-        "選擇「原版」即恢復遊戲預設；選擇 x1～x5 後，所有地圖（含 Tier 3／無盡之塔）於戰鬥中皆即時生效。",
-        "Select Default to restore vanilla speed; x1–x5 apply immediately across all stages (incl. T3 & Endless).",
-        "「デフォルト」で通常速度に戻ります。x1〜x5はT3や無限の塔を含む全マップで即時反映されます。"
+        "選擇「原版」即恢復遊戲預設；選擇 x1～x10 後，所有地圖（含 Tier 3／無盡之塔）於戰鬥中皆即時生效。",
+        "Select Default to restore vanilla speed; x1–x10 apply immediately across all stages (incl. T3 & Endless).",
+        "「デフォルト」で通常速度に戻ります。x1〜x10はT3や無限の塔を含む全マップで即時反映されます。"
       );
 
       const statDivs = secs[1]?.querySelectorAll(".ro-tb-stats > div");
