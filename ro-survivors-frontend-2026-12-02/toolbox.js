@@ -477,6 +477,8 @@
       state.festivalBalls[idx] -= n;
       const doc = readAccount();
       const unlocks = new Set(doc.unlocks || []);
+      const cosOwned = gameAccountApi?.Jv ? gameAccountApi.Jv() : unlocks;
+      const newCos = [];
       const cosPool = typeof helpers.dx === "function" ? helpers.dx(idx) : [];
       const cardPool = helpers.oR?.[idx] || [];
       const got = [];
@@ -491,14 +493,19 @@
         }
         if (cosPool.length > 0) {
           const cosId = cosPool[Math.floor(Math.random() * cosPool.length)];
-          const dup = unlocks.has(cosId);
+          const dup = cosOwned.has(cosId);
+          cosOwned.add(cosId);
           unlocks.add(cosId);
+          if (!dup) newCos.push(cosId);
           got.push({ kind: "cosmetic", id: cosId, dup });
           if (dup) {
             const fragId = FRAG_IDS[idx];
             doc.materials[fragId] = (doc.materials[fragId] || 0) + (state.fragMult || 1);
           }
         }
+      }
+      if (newCos.length > 0 && gameAccountApi?.jE) {
+        try { gameAccountApi.jE(newCos); } catch {}
       }
       doc.unlocks = [...unlocks];
       writeAccount(doc);
