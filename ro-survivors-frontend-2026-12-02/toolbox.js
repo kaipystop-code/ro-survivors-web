@@ -30,39 +30,67 @@
 
   const FAB_ICONS = ["⚙️", "🧰", "🛠️", "⚡", "🍀"];
 
+  function getLangKey() {
+    let raw = "";
+    try {
+      raw = gameAccountApi?.getLang?.() || "";
+    } catch {}
+    if (!raw) {
+      try {
+        const s = localStorage.getItem("ro-survivors.settings.v1");
+        if (s) raw = JSON.parse(s)?.lang || "";
+      } catch {}
+    }
+    if (!raw) raw = navigator.language || "zh-TW";
+    const low = String(raw).toLowerCase();
+    if (low.startsWith("zh")) return "zh-TW";
+    if (low.startsWith("ja")) return "ja";
+    return "en";
+  }
+
+  function tl(zh, en, ja) {
+    const k = getLangKey();
+    return k === "zh-TW" ? zh : k === "ja" ? ja : en;
+  }
+
   const STAT_DEFS = [
-    { key: "discovery", label: "尋寶", fmt: (v) => `+${Math.round((Number(v) || 0) * 100)}%` },
-    { key: "damageMult", label: "傷害", fmt: (v) => `${Math.round(((Number(v) || 1) - 1) * 100)}%` },
-    { key: "critChance", label: "爆擊", fmt: (v) => `${((Number(v) || 0) * 100).toFixed(1).replace(/\.0$/, "")}%` },
-    { key: "critMult", label: "爆擊傷害", fmt: (v) => `${Math.round((Number(v) || 1) * 100)}%` },
-    { key: "pierceChance", label: "貫穿", fmt: (v) => `${((Number(v) || 0) * 100).toFixed(1).replace(/\.0$/, "")}%` },
-    { key: "extraProjectiles", label: "+投射物", fmt: (v) => `+${Math.round(Number(v) || 0)}` },
-    { key: "haste", label: "冷卻縮減", fmt: (v) => `${(Number(v) || 0).toFixed(1).replace(/\.0$/, "")}` },
-    { key: "doubleChance", label: "雙重詠唱", fmt: (v) => `${((Number(v) || 0) * 100).toFixed(1).replace(/\.0$/, "")}%` },
-    { key: "areaMult", label: "範圍", fmt: (v) => `${Math.round(((Number(v) || 1) - 1) * 100)}%` },
-    { key: "reachMult", label: "近戰距離", fmt: (v) => `+${Math.round(((Number(v) || 1) - 1) * 100)}%` },
-    { key: "speed", label: "移動速度", fmt: (v) => `${Math.round(Number(v) || 0)}` },
-    { key: "speedMult", label: "速度", fmt: (v) => `${Math.round(((Number(v) || 1) - 1) * 100)}%` },
-    { key: "flee", label: "迴避", fmt: (v) => `${(Math.min(0.5, Number(v) || 0) * 100).toFixed(1).replace(/\.0$/, "")}%` },
-    { key: "damageReduction", label: "受到傷害", fmt: (v) => `-${(Math.min(0.6, Number(v) || 0) * 100).toFixed(1).replace(/\.0$/, "")}%` },
-    { key: "maxHp", label: "HP", fmt: (v) => `${Math.round(Number(v) || 0)}` },
-    { key: "regen", label: "回復", fmt: (v) => `${(Number(v) || 0).toFixed(1).replace(/\.0$/, "")}` },
-    { key: "def", label: "DEF", fmt: (v) => `${(Number(v) || 0).toFixed(1).replace(/\.0$/, "")}` },
-    { key: "armor", label: "裝甲", fmt: (v) => `${Math.round((Number(v) || 0) * 10) / 10}` },
-    { key: "lifesteal", label: "吸血", fmt: (v) => `${((Number(v) || 0) * 100).toFixed(1).replace(/\.0$/, "")}%` },
-    { key: "pickupRadius", label: "拾取範圍", fmt: (v) => `${Math.round(((Number(v) || 0) / 60) * 10) / 10}m` },
-    { key: "expMult", label: "EXP", fmt: (v) => `+${Math.round(((Number(v) || 1) - 1) * 100)}%` },
-    { key: "zenyMult", label: "Zeny", fmt: (v) => `+${Math.round(((Number(v) || 1) - 1) * 100)}%` },
-    { key: "powerMelee", label: "近戰威力", fmt: (v) => `+${Math.round((Number(v) || 0) * 100)}%` },
-    { key: "dotDmg", label: "持續傷害", fmt: (v) => `+${Math.round((Number(v) || 0) * 100)}%` },
-    { key: "poisonDmg", label: "毒傷害", fmt: (v) => `+${Math.round((Number(v) || 0) * 100)}%` },
-    { key: "freeChest", label: "免費寶箱", fmt: (v) => `${((Number(v) || 0) * 100).toFixed(1).replace(/\.0$/, "")}%` },
-    { key: "chestDiscount", label: "寶箱折扣", fmt: (v) => `${Math.round((Number(v) || 0) * 100)}%` },
-    { key: "extraGemChance", label: "額外寶石", fmt: (v) => `${((Number(v) || 0) * 100).toFixed(1).replace(/\.0$/, "")}%` },
-    { key: "revives", label: "復活", fmt: (v) => `${Math.round(Number(v) || 0)}` },
-    { key: "vit", label: "VIT", fmt: (v) => `${Math.round(Number(v) || 0)}` },
-    { key: "int", label: "INT", fmt: (v) => `${Math.round(Number(v) || 0)}` },
+    { key: "discovery", label: "尋寶", en: "Discovery", ja: "トレハン", fmt: (v) => `+${Math.round((Number(v) || 0) * 100)}%` },
+    { key: "damageMult", label: "傷害", en: "Damage", ja: "ダメージ", fmt: (v) => `${Math.round(((Number(v) || 1) - 1) * 100)}%` },
+    { key: "critChance", label: "爆擊", en: "Crit", ja: "クリ率", fmt: (v) => `${((Number(v) || 0) * 100).toFixed(1).replace(/\.0$/, "")}%` },
+    { key: "critMult", label: "爆擊傷害", en: "Crit DMG", ja: "クリダメ", fmt: (v) => `${Math.round((Number(v) || 1) * 100)}%` },
+    { key: "pierceChance", label: "貫穿", en: "Pierce", ja: "貫通", fmt: (v) => `${((Number(v) || 0) * 100).toFixed(1).replace(/\.0$/, "")}%` },
+    { key: "extraProjectiles", label: "+投射物", en: "+Projectiles", ja: "+弾数", fmt: (v) => `+${Math.round(Number(v) || 0)}` },
+    { key: "skillTargets", label: "目標數", en: "Targets", ja: "ターゲット数", isSkillTargets: true },
+    { key: "haste", label: "冷卻縮減", en: "CDR", ja: "クール短縮", fmt: (v) => `${(Number(v) || 0).toFixed(1).replace(/\.0$/, "")}` },
+    { key: "doubleChance", label: "雙重詠唱", en: "Double Cast", ja: "ダブル", fmt: (v) => `${((Number(v) || 0) * 100).toFixed(1).replace(/\.0$/, "")}%` },
+    { key: "areaMult", label: "範圍", en: "Area", ja: "範囲", fmt: (v) => `${Math.round(((Number(v) || 1) - 1) * 100)}%` },
+    { key: "reachMult", label: "近戰距離", en: "Reach", ja: "リーチ", fmt: (v) => `+${Math.round(((Number(v) || 1) - 1) * 100)}%` },
+    { key: "speed", label: "移動速度", en: "Move Spd", ja: "移動速度", fmt: (v) => `${Math.round(Number(v) || 0)}` },
+    { key: "speedMult", label: "速度", en: "Speed", ja: "速度", fmt: (v) => `${Math.round(((Number(v) || 1) - 1) * 100)}%` },
+    { key: "flee", label: "迴避", en: "Flee", ja: "回避", fmt: (v) => `${(Math.min(0.5, Number(v) || 0) * 100).toFixed(1).replace(/\.0$/, "")}%` },
+    { key: "damageReduction", label: "受到傷害", en: "DMG Taken", ja: "被ダメ", fmt: (v) => `-${(Math.min(0.6, Number(v) || 0) * 100).toFixed(1).replace(/\.0$/, "")}%` },
+    { key: "maxHp", label: "HP", en: "HP", ja: "HP", fmt: (v) => `${Math.round(Number(v) || 0)}` },
+    { key: "regen", label: "回復", en: "Regen", ja: "再生", fmt: (v) => `${(Number(v) || 0).toFixed(1).replace(/\.0$/, "")}` },
+    { key: "def", label: "DEF", en: "DEF", ja: "DEF", fmt: (v) => `${(Number(v) || 0).toFixed(1).replace(/\.0$/, "")}` },
+    { key: "armor", label: "裝甲", en: "Armor", ja: "装甲", fmt: (v) => `${Math.round((Number(v) || 0) * 10) / 10}` },
+    { key: "lifesteal", label: "吸血", en: "Lifesteal", ja: "吸血", fmt: (v) => `${((Number(v) || 0) * 100).toFixed(1).replace(/\.0$/, "")}%` },
+    { key: "pickupRadius", label: "拾取範圍", en: "Pickup", ja: "拾得範囲", fmt: (v) => `${Math.round(((Number(v) || 0) / 60) * 10) / 10}m` },
+    { key: "expMult", label: "EXP", en: "EXP", ja: "EXP", fmt: (v) => `+${Math.round(((Number(v) || 1) - 1) * 100)}%` },
+    { key: "zenyMult", label: "Zeny", en: "Zeny", ja: "Zeny", fmt: (v) => `+${Math.round(((Number(v) || 1) - 1) * 100)}%` },
+    { key: "powerMelee", label: "近戰威力", en: "Melee Power", ja: "近接威力", fmt: (v) => `+${Math.round((Number(v) || 0) * 100)}%` },
+    { key: "dotDmg", label: "持續傷害", en: "DoT DMG", ja: "継続ダメ", fmt: (v) => `+${Math.round((Number(v) || 0) * 100)}%` },
+    { key: "poisonDmg", label: "毒傷害", en: "Poison DMG", ja: "毒ダメ", fmt: (v) => `+${Math.round((Number(v) || 0) * 100)}%` },
+    { key: "freeChest", label: "免費寶箱", en: "Free Chest", ja: "無料宝箱", fmt: (v) => `${((Number(v) || 0) * 100).toFixed(1).replace(/\.0$/, "")}%` },
+    { key: "chestDiscount", label: "寶箱折扣", en: "Chest Disc", ja: "宝箱割引", fmt: (v) => `${Math.round((Number(v) || 0) * 100)}%` },
+    { key: "extraGemChance", label: "額外寶石", en: "Extra Gem", ja: "追加ジェム", fmt: (v) => `${((Number(v) || 0) * 100).toFixed(1).replace(/\.0$/, "")}%` },
+    { key: "revives", label: "復活", en: "Revives", ja: "復活", fmt: (v) => `${Math.round(Number(v) || 0)}` },
+    { key: "vit", label: "VIT", en: "VIT", ja: "VIT", fmt: (v) => `${Math.round(Number(v) || 0)}` },
+    { key: "int", label: "INT", en: "INT", ja: "INT", fmt: (v) => `${Math.round(Number(v) || 0)}` },
   ];
+
+  function statLabel(d) {
+    return tl(d.label, d.en || d.label, d.ja || d.label);
+  }
   const VALID_STAT_KEYS = new Set(STAT_DEFS.map((x) => x.key));
 
   function loadState() {
@@ -549,7 +577,22 @@
             const items = chosen
               .map((k) => STAT_DEFS.find((d) => d.key === k))
               .filter(Boolean)
-              .map((d) => `<div>${d.label} <b>${d.fmt(st[d.key])}</b></div>`);
+              .map((d) => {
+                if (d.isSkillTargets) {
+                  const ws = Array.isArray(game.weapons) ? game.weapons : [];
+                  if (ws.length === 0) return `<div style="grid-column:1/-1;">${statLabel(d)} <b>1</b></div>`;
+                  const segs = ws.map((w) => {
+                    const extra = (w.up?.targets || 0) + (typeof w.mod === "function" ? (w.mod(game)?.targets || 0) : 0);
+                    const total = 1 + extra;
+                    const nm = w.id === game.weaponBasic
+                      ? tl("普攻", "Basic", "通常")
+                      : (gameAccountApi?.skillName ? gameAccountApi.skillName(w.id) : w.id);
+                    return `${nm} <b>${total}</b>`;
+                  });
+                  return `<div style="grid-column:1/-1;white-space:normal;line-height:1.35;">${statLabel(d)}: ${segs.join(" · ")}</div>`;
+                }
+                return `<div>${statLabel(d)} <b>${d.fmt(st[d.key])}</b></div>`;
+              });
             hud.style.display = "block";
             hud.innerHTML = items.join("");
             let anchorBottom = 0;
@@ -1099,7 +1142,7 @@
         </div>
 
         <div class="ro-tb-sec">
-          <h4><span>📜 版本更新內容</span><span id="ro-tb-news-ver" style="color:#ffe39a;">v1.9</span></h4>
+          <h4><span>📜 版本更新內容</span><span id="ro-tb-news-ver" style="color:#ffe39a;">v1.10</span></h4>
           <div class="ro-tb-grid" id="ro-tb-news-tabs" style="margin-bottom:8px;"></div>
           <div id="ro-tb-news-body" style="background:rgba(12,15,24,0.72);color:#f3efe6;border:1px solid rgba(255,255,255,0.12);border-radius:8px;padding:8px 10px;font-size:11.5px;line-height:1.55;max-height:170px;overflow-y:auto;"></div>
         </div>
@@ -1113,6 +1156,15 @@
     document.body.appendChild(modal);
 
     const TOOLBOX_CHANGELOG = [
+      {
+        ver: "v1.10",
+        date: "2026-12-06",
+        items: [
+          ["修正", "Service Worker 預快取請求加上 ?v=SHELL 繞過 GitHub Pages CDN 舊快取，確保所有裝置強制同步最新版 T3 掉寶機率。"],
+          ["新增", "戰鬥即時屬性小視窗新增「目標數」，勾選後可獨立顯示普攻與各現行技能的目標數。"],
+          ["新增", "工具箱支援「繁中 / English / 日本語」三語系，跟隨遊戲內語言設定即時同步切換。"],
+        ],
+      },
       {
         ver: "v1.9",
         date: "2026-12-06",
@@ -1342,6 +1394,7 @@
       for (const btn of statGrid.querySelectorAll("button")) {
         btn.classList.toggle("active", state.selectedStats.includes(btn.dataset.val));
       }
+      if (typeof applyLang === "function") applyLang();
     }
 
     for (const bd of [null, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) {
@@ -1838,6 +1891,155 @@
       }
     }, 5000);
 
+    function applyLang() {
+      const k = getLangKey();
+      const titleEl = modal.querySelector(".ro-tb-title");
+      if (titleEl) titleEl.textContent = tl("⚙️ 單機外掛工具箱", "⚙️ Offline Toolbox", "⚙️ オフラインツール箱");
+
+      const secs = modal.querySelectorAll(".ro-tb-sec");
+      const h4Titles = [
+        ["⚡ 戰鬥倍速（全地圖即時切換）", "⚡ Game Speed (Real-time)", "⚡ ゲーム速度（即時切替）"],
+        ["🎁 掉落率設定", "🎁 Drop Rate Settings", "🎁 ドロップ率設定"],
+        ["🌐 線上版機制還原（單機差異補正）", "🌐 Online Parity Options", "🌐 オンライン仕様再現"],
+        ["📱 介面與即時屬性顯示", "📱 UI & Combat Stats HUD", "📱 UI・戦闘ステータス表示"],
+        ["💾 存檔下載與上傳", "💾 Save Export & Import", "💾 セーブ書き出し・読込"],
+        ["☁️ GitHub 雲端存檔（私密 Gist）", "☁️ GitHub Cloud Save (Private Gist)", "☁️ GitHub クラウドセーブ"],
+        ["📜 版本更新內容", "📜 Changelog", "📜 更新履歴"],
+      ];
+      secs.forEach((sec, idx) => {
+        const sp = sec.querySelector("h4 > span:first-child");
+        if (sp && h4Titles[idx]) sp.textContent = tl(...h4Titles[idx]);
+      });
+
+      const speedNote = secs[0]?.querySelector(".ro-tb-note");
+      if (speedNote) speedNote.textContent = tl(
+        "選擇「原版」即恢復遊戲預設；選擇 x1～x5 後，所有地圖（含 Tier 3／無盡之塔）於戰鬥中皆即時生效。",
+        "Select Default to restore vanilla speed; x1–x5 apply immediately across all stages (incl. T3 & Endless).",
+        "「デフォルト」で通常速度に戻ります。x1〜x5はT3や無限の塔を含む全マップで即時反映されます。"
+      );
+
+      const statDivs = secs[1]?.querySelectorAll(".ro-tb-stats > div");
+      if (statDivs?.[0]?.firstChild) statDivs[0].firstChild.textContent = tl("原版目前掉率：", "Vanilla Drop: ", "通常ドロップ: ");
+      if (statDivs?.[1]?.firstChild) statDivs[1].firstChild.textContent = tl("實際套用掉率：", "Active Drop: ", "適用ドロップ: ");
+
+      const setLbl = (id, html) => {
+        const inp = document.getElementById(id);
+        const sp = inp?.parentElement?.querySelector("span");
+        if (sp) sp.innerHTML = html;
+      };
+      setLbl("ro-tb-nopenalty", tl("開倍速不扣掉落率（取消 ÷2 / ÷3）", "No speed drop penalty (remove ÷2 / ÷3)", "倍速時のドロップ低下を無効化 (÷2 / ÷3解除)"));
+      setLbl("ro-tb-skip-reveal", tl("<b>跳過掉落物確認視窗</b>（撿到裝備/卡片改為右上角文字提示，不暫停戰鬥）", "<b>Skip Drop Reveal Popup</b> (toast only, no pause)", "<b>ドロップ確認ポップアップを省略</b>（戦闘を止めず通知のみ）"));
+      setLbl("ro-tb-online-cap", tl("<b>全地圖掉落上限比照線上</b>（套用每局小怪/Boss/卡片掉落上限，小怪與頭目卡片分開計算）", "<b>Online Drop Caps</b> (separate mob/boss card caps)", "<b>オンライン基準のドロップ上限</b>（雑魚/ボスカード上限を分離）"));
+      setLbl("ro-tb-t3-jewel", tl("<b>T3 寶石掉落比照線上</b>（T3 Boss 一般 100% / Easy 33% 掉落綠色寶石）", "<b>T3 Boss Jewel Drops</b> (Normal 100% / Easy 33%)", "<b>T3 ボス宝石ドロップ</b>（通常 100% / Easy 33%）"));
+      setLbl("ro-tb-louyang", tl("<b>洛陽地圖比照線上</b>（小怪掉裝備/卡片、白素貞後 12.5%/點香 50% 出墨蛇、本機開扭蛋與製香）", "<b>Louyang Online Mode</b> (mobs drop loot/cards, Dark Snake, local gacha/incense)", "<b>洛陽マップ再現</b>（雑魚ドロップ・黒蛇出現・ローカルガチャ/お香）"));
+      setLbl("ro-tb-louyang-100", tl("↳ <b>墨蛇出場機率 100%</b>（白素貞倒下必出墨蛇，不勾選則依原版 12.5% / 點香 50%）", "↳ <b>100% Dark Snake Spawn</b> (guaranteed after White Lady)", "↳ <b>黒蛇出現率 100%</b>（白素貞撃破後に確定出現）"));
+      setLbl("ro-tb-ms008", tl(
+        `<b>特殊挑戰（Ms008）過關發放獎勵</b>（直接獲得巴風特卡片 4147，上限 99 次；已領 <b id="ro-tb-ms008-cnt">${state.ms008Count}</b>/99）`,
+        `<b>Ms008 Challenge Reward</b> (grants Baphomet Card 4147, max 99; claimed <b id="ro-tb-ms008-cnt">${state.ms008Count}</b>/99)`,
+        `<b>特殊挑戦 (Ms008) 報酬</b>（バフォメットカード4147付与、上限99回；取得済 <b id="ro-tb-ms008-cnt">${state.ms008Count}</b>/99）`
+      ));
+      setLbl("ro-tb-fab-icon-only", tl("<b>按鈕只顯示圖示（迷你圓鈕，不擋技能列）</b>", "<b>Icon-only Mini Button</b> (won't block skill bar)", "<b>アイコンのみ表示</b>（スキル欄を隠さないミニボタン）"));
+      setLbl("ro-tb-show-stats", tl(
+        `<b>顯示戰鬥即時屬性小視窗</b>（自選最多 5 項：<b id="ro-tb-stat-cnt">${state.selectedStats.length}</b>/5）`,
+        `<b>Combat Stats HUD</b> (pick up to 5: <b id="ro-tb-stat-cnt">${state.selectedStats.length}</b>/5)`,
+        `<b>戦闘ステータスHUD表示</b>（最大5つ選択: <b id="ro-tb-stat-cnt">${state.selectedStats.length}</b>/5）`
+      ));
+      setLbl("ro-tb-bell-guide", tl("<b>月夜貓鐘聲引導</b>（方向箭頭、發光路線與封印小王指標）", "<b>Moonlight Bell Guide</b> (direction arrows & glow path)", "<b>月夜猫の鐘ガイド</b>（方向矢印・光のルート表示）"));
+      setLbl("ro-tb-pickup-ring", tl("<b>顯示拾取範圍圈</b>（天藍圈：一般拾取範圍）", "<b>Show Pickup Range Ring</b> (sky blue)", "<b>拾得範囲リング表示</b>（水色）"));
+      setLbl("ro-tb-attack-ring", tl("<b>顯示普攻距離圈</b>（金黃圈：普攻距離 × 近戰範圍）", "<b>Show Attack Reach Ring</b> (gold)", "<b>通常攻撃リーチ表示</b>（金色）"));
+      setLbl("ro-tb-cloud-auto", tl("<b>自動雲端同步</b>（存檔變動後 3 秒自動備份到您的私密 Gist）", "<b>Auto Cloud Sync</b> (auto-backup 3s after save changes)", "<b>自動クラウド同期</b>（セーブ変更の3秒後に自動バックアップ）"));
+
+      const bossLabelNote = bossDropGrid.previousElementSibling;
+      if (bossLabelNote) {
+        bossLabelNote.innerHTML = tl(
+          `頭目獨立掉率（<b id="ro-tb-boss-drop-cur">${state.bossDrop !== null ? `獨立 x${state.bossDrop}` : "跟隨上方"}</b>）：`,
+          `Boss Drop Rate (<b id="ro-tb-boss-drop-cur">${state.bossDrop !== null ? `x${state.bossDrop}` : "Follow"}</b>):`,
+          `ボス個別ドロップ率（<b id="ro-tb-boss-drop-cur">${state.bossDrop !== null ? `x${state.bossDrop}` : "上に連動"}</b>）：`
+        );
+      }
+      const fragLabel = fragGrid.previousElementSibling;
+      if (fragLabel) fragLabel.textContent = tl("↳ 燈籠節寶珠掉落倍率：", "↳ Lantern Ball Drop Mult:", "↳ ランタン宝珠ドロップ倍率:");
+      const posLabel = posGrid.previousElementSibling;
+      if (posLabel) posLabel.textContent = tl("按鈕位置：", "Button Pos:", "ボタン位置:");
+      const iconLabel = iconGrid.previousElementSibling;
+      if (iconLabel) iconLabel.textContent = tl("圖示樣式：", "Icon Style:", "アイコン:");
+
+      for (const b of speedGrid.querySelectorAll("button")) {
+        if (b.dataset.val === "null") b.textContent = tl("原版", "Default", "デフォルト");
+      }
+      for (const b of dropGrid.querySelectorAll("button")) {
+        if (b.dataset.val === "null") b.textContent = tl("原版", "Default", "デフォルト");
+      }
+      for (const b of bossDropGrid.querySelectorAll("button")) {
+        if (b.dataset.val === "null") b.textContent = tl("跟隨", "Follow", "連動");
+      }
+      for (const b of fragGrid.querySelectorAll("button")) {
+        if (b.dataset.val === "1") b.textContent = tl("原版", "Default", "通常");
+      }
+      const posNames = {
+        tr: ["右上", "Top-R", "右上"],
+        br: ["右下", "Bot-R", "右下"],
+        tl: ["左上", "Top-L", "左上"],
+        bl: ["左下", "Bot-L", "左下"],
+        tc: ["中上", "Top-C", "上中央"],
+      };
+      for (const b of posGrid.querySelectorAll("button")) {
+        const pn = posNames[b.dataset.val];
+        if (pn) b.textContent = tl(...pn);
+      }
+      for (const b of statGrid.querySelectorAll("button")) {
+        const def = STAT_DEFS.find((x) => x.key === b.dataset.val);
+        if (def) b.textContent = statLabel(def);
+      }
+
+      document.getElementById("ro-tb-dl").textContent = tl("下載存檔 (.json)", "Download (.json)", "保存 (.json)");
+      document.getElementById("ro-tb-ul-btn").textContent = tl("上傳存檔 (.json)", "Upload (.json)", "読込 (.json)");
+      document.getElementById("ro-tb-copy").textContent = tl("複製存檔碼", "Copy Code", "コードコピー");
+      document.getElementById("ro-tb-paste").textContent = tl("貼上代碼載入", "Load Code", "コード読込");
+      codeEl.placeholder = tl("也可將存檔碼貼在這裡，再按「貼上代碼載入」…", "Or paste save code here, then click Load Code…", "セーブコードを貼り付けて「コード読込」を押してください…");
+      cloudTokenEl.placeholder = tl("貼上 GitHub Token（只需勾選 gist 權限）", "Paste GitHub Token (gist scope only)", "GitHub Token を貼付（gist 権限のみ）");
+      document.getElementById("ro-tb-cloud-save-tok").textContent = tl("綁定", "Bind", "連携");
+      document.getElementById("ro-tb-cloud-clear").textContent = tl("清除", "Clear", "解除");
+      document.getElementById("ro-tb-cloud-push").textContent = tl("☁️ 立即備份到雲端", "☁️ Backup Now", "☁️ 今すぐ保存");
+      document.getElementById("ro-tb-cloud-pull").textContent = tl("⬇️ 從雲端還原", "⬇️ Restore", "⬇️ 復元する");
+      document.getElementById("ro-tb-reset").textContent = tl("全部重設為原版設定", "Reset All to Default", "すべてリセット");
+      document.getElementById("ro-tb-close-bottom").textContent = tl("關閉工具箱", "Close Toolbox", "閉じる");
+
+      const fabLabel = document.getElementById("ro-tb-fab-label");
+      if (fabLabel) {
+        fabLabel.textContent = state.fabIconOnly
+          ? state.fabIcon
+          : `${state.fabIcon} ${tl("工具箱", "Toolbox", "ツール箱")}`;
+      }
+      document.getElementById("ro-tb-speed-cur").textContent = state.speed !== null ? `x${state.speed}` : tl("原版", "Default", "通常");
+      document.getElementById("ro-tb-drop-cur").textContent = state.drop !== null
+        ? `${tl("手動", "Manual", "手動")} x${state.drop}`
+        : state.noSpeedPenalty
+          ? tl("不扣掉率", "No Penalty", "低下なし")
+          : tl("原版", "Default", "通常");
+      const badge = document.getElementById("ro-tb-badge");
+      if (badge && badge.classList.contains("off")) {
+        badge.textContent = tl("原版", "Default", "通常");
+      }
+      if (!cloudCfg.token?.trim()) {
+        cloudBadgeEl.textContent = tl("未綁定", "Unbound", "未連携");
+      } else if (!cloudCfg.lastSyncAt) {
+        cloudBadgeEl.textContent = tl("已綁定", "Bound", "連携済");
+      }
+      if (k !== "zh-TW" && newsBodyEl) {
+        // Keep news header localized
+        const verEl = document.getElementById("ro-tb-news-ver");
+        if (verEl && !verEl.textContent) verEl.textContent = TOOLBOX_CHANGELOG[0].ver;
+      }
+    }
+
+    window.addEventListener("ro-lang", () => {
+      applyLang();
+      refreshUI();
+      refreshCloudUI();
+    });
+
+    applyLang();
     refreshCloudUI();
     refreshUI();
   }
