@@ -602,6 +602,8 @@
                       try {
                         if (typeof w.targets === "function") {
                           tgts = Number(w.targets(game)) || 1;
+                        } else if (typeof w.targetCount === "function") {
+                          tgts = Number(w.targetCount(game)) || 1;
                         } else {
                           tgts = 1 + (w.up?.targets || 0) + (typeof w.mod === "function" ? (w.mod(game)?.targets || 0) : 0);
                         }
@@ -1171,7 +1173,7 @@
         </div>
 
         <div class="ro-tb-sec">
-          <h4><span>📜 版本更新內容</span><span id="ro-tb-news-ver" style="color:#ffe39a;">v1.13</span></h4>
+          <h4><span>📜 版本更新內容</span><span id="ro-tb-news-ver" style="color:#ffe39a;">v1.14</span></h4>
           <div class="ro-tb-grid" id="ro-tb-news-tabs" style="margin-bottom:8px;"></div>
           <div id="ro-tb-news-body" style="background:rgba(12,15,24,0.72);color:#f3efe6;border:1px solid rgba(255,255,255,0.12);border-radius:8px;padding:8px 10px;font-size:11.5px;line-height:1.55;max-height:170px;overflow-y:auto;"></div>
         </div>
@@ -1185,6 +1187,13 @@
     document.body.appendChild(modal);
 
     const TOOLBOX_CHANGELOG = [
+      {
+        ver: "v1.14",
+        date: "2026-12-06",
+        items: [
+          ["修正", "戰鬥小視窗「目標數」新增支援 w.targetCount(game)，讓火箭術、冰箭術、雷擊術、心靈爆破等法術類技能也能正確顯示即時目標／發數。"],
+        ],
+      },
       {
         ver: "v1.13",
         date: "2026-12-06",
