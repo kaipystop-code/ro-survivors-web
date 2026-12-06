@@ -361,6 +361,65 @@
     bindAccount(api) {
       if (api && typeof api.Pt === "function" && typeof api.Yo === "function") {
         gameAccountApi = api;
+        try {
+          const doc = api.Pt();
+          let changed = false;
+          const toUnlock = [];
+          const owned = api.Jv ? api.Jv() : new Set();
+
+          // Migrate any cosmetics previously written to Pt().unlocks
+          if (Array.isArray(doc.unlocks) && doc.unlocks.length > 0) {
+            for (const id of doc.unlocks) {
+              if (!owned.has(id)) toUnlock.push(id);
+            }
+          }
+
+          // Migrate any data previously written to plain "ro-survivors.account.v1"
+          const legacyRaw = localStorage.getItem(ACCOUNT_KEY);
+          if (legacyRaw) {
+            const leg = JSON.parse(legacyRaw);
+            if (leg && typeof leg === "object") {
+              if (Array.isArray(leg.unlocks)) {
+                for (const id of leg.unlocks) {
+                  if (!owned.has(id)) toUnlock.push(id);
+                }
+              }
+              if (leg.cards && typeof leg.cards === "object") {
+                doc.cards = doc.cards || {};
+                for (const [k, v] of Object.entries(leg.cards)) {
+                  const n = Number(v) || 0;
+                  if (n > 0) { doc.cards[k] = (doc.cards[k] || 0) + n; changed = true; }
+                }
+              }
+              if (leg.materials && typeof leg.materials === "object") {
+                doc.materials = doc.materials || {};
+                for (const [k, v] of Object.entries(leg.materials)) {
+                  const n = Number(v) || 0;
+                  if (n > 0) { doc.materials[k] = (doc.materials[k] || 0) + n; changed = true; }
+                }
+              }
+              if (leg.jewels && typeof leg.jewels === "object") {
+                doc.jewels = doc.jewels || {};
+                for (const [k, v] of Object.entries(leg.jewels)) {
+                  const n = Number(v) || 0;
+                  if (n > 0) { doc.jewels[k] = (doc.jewels[k] || 0) + n; changed = true; }
+                }
+              }
+              if (Number(leg.dust) > 0) {
+                doc.dust = (doc.dust || 0) + Number(leg.dust);
+                changed = true;
+              }
+            }
+            localStorage.removeItem(ACCOUNT_KEY);
+          }
+
+          if (toUnlock.length > 0 && api.jE) {
+            api.jE(toUnlock);
+          }
+          if (changed) {
+            api.Yo(doc);
+          }
+        } catch {}
       }
     },
     getSpeed(origSpeed) {
@@ -1072,6 +1131,12 @@
           <div class="ro-tb-msg" id="ro-tb-msg"></div>
         </div>
 
+        <div class="ro-tb-sec">
+          <h4><span>📜 版本更新內容</span><span id="ro-tb-news-ver">v1.6</span></h4>
+          <div class="ro-tb-grid" id="ro-tb-news-tabs" style="margin-bottom:8px;"></div>
+          <div id="ro-tb-news-body" style="background:rgba(0,0,0,0.25);border-radius:8px;padding:8px 10px;font-size:11.5px;line-height:1.55;max-height:170px;overflow-y:auto;"></div>
+        </div>
+
         <div class="ro-tb-row" style="margin-bottom:0;">
           <button type="button" class="ro-tb-btn warn" id="ro-tb-reset">全部重設為原版設定</button>
           <button type="button" class="ro-tb-btn active" id="ro-tb-close-bottom">關閉工具箱</button>
@@ -1079,6 +1144,94 @@
       </div>
     `;
     document.body.appendChild(modal);
+
+    const TOOLBOX_CHANGELOG = [
+      {
+        ver: "v1.6",
+        date: "2026-12-06",
+        items: [
+          ["修正", "修復 main-B5fPZH1M.js 中 bindAccount 綁定位置錯誤，讓洛陽扭蛋與外觀/收藏（0/31、0/9）真正即時解鎖。"],
+          ["改善", "自動補救並同步先前版本抽到的扭蛋外觀、碎片、卡片與寶石紀錄至真實存檔。"],
+          ["新增", "於工具箱內新增「📜 版本更新內容」公告區塊（仿照原版標籤樣式）。"],
+        ],
+      },
+      {
+        ver: "v1.5",
+        date: "2026-12-06",
+        items: [
+          ["修正", "修復洛陽抽到重複外觀時出現 z.gear.itemId 錯誤。"],
+          ["新增", "頭目與小怪掉率、每局卡片掉落上限（3 張 / 2 張）分開計算，支援頭目獨立掉率。"],
+          ["新增", "洛陽扭蛋碎片倍率選項（原版 / x2 / x4 / x6 / x8 / x10）。"],
+        ],
+      },
+      {
+        ver: "v1.4",
+        date: "2026-12-05",
+        items: [
+          ["新增", "工具箱按鈕支援「只顯示圖示」迷你圓鈕與 5 種圖示選擇、底部關閉按鈕及 ESC 鍵關閉。"],
+          ["調整", "戰鬥即時屬性小視窗校正 31 項原版名稱與單位（拾取範圍改為公尺 m），離開戰鬥或暫停時自動隱藏。"],
+          ["調整", "拾取範圍圈（天藍）與普攻距離圈（金黃）拆分為獨立開關，層級壓在選單下方。"],
+        ],
+      },
+      {
+        ver: "v1.3",
+        date: "2026-12-05",
+        items: [
+          ["新增", "MVP 月夜貓「月之鐘 / 封印之鐘」方向箭頭、發光路線與小王指標引導。"],
+          ["新增", "單機版寶石匠（製作 / 分解 / 鑲嵌 / 拆下）與工具箱按鈕 5 種角落位置切換。"],
+        ],
+      },
+      {
+        ver: "v1.2",
+        date: "2026-12-05",
+        items: [
+          ["新增", "「線上版機制還原」5 項開關：跳過掉落確認視窗、掉落上限、T3 寶石、洛陽地圖、Ms008 獎勵（99 次上限）。"],
+        ],
+      },
+      {
+        ver: "v1.0–1.1",
+        date: "2026-12-05",
+        items: [
+          ["新增", "獨立外掛工具箱：存檔下載/上傳（.json 與存檔碼）、x1～x5 即時倍速、x1～x10 掉率與不扣掉率開關。"],
+          ["改善", "Service Worker 加入 skipWaiting() 自動更新機制。"],
+        ],
+      },
+    ];
+    let activeNewsIdx = 0;
+    const newsTabsEl = document.getElementById("ro-tb-news-tabs");
+    const newsBodyEl = document.getElementById("ro-tb-news-body");
+    const newsVerEl = document.getElementById("ro-tb-news-ver");
+    const tagColors = {
+      "新增": "background:rgba(47,143,91,0.28);border-color:#54c587;color:#8ef0b8;",
+      "修正": "background:rgba(210,77,67,0.28);border-color:#eb7b73;color:#ffb4ae;",
+      "調整": "background:rgba(58,109,240,0.28);border-color:#79a3ff;color:#b8d0ff;",
+      "改善": "background:rgba(155,89,182,0.28);border-color:#c38be0;color:#e5c2f7;",
+    };
+    function renderNews() {
+      const entry = TOOLBOX_CHANGELOG[activeNewsIdx] || TOOLBOX_CHANGELOG[0];
+      newsVerEl.textContent = `${entry.ver} · ${entry.date}`;
+      for (const btn of newsTabsEl.querySelectorAll("button")) {
+        btn.classList.toggle("active", Number(btn.dataset.idx) === activeNewsIdx);
+      }
+      newsBodyEl.innerHTML = entry.items
+        .map(([tag, text]) => {
+          const st = tagColors[tag] || tagColors["調整"];
+          return `<div style="margin-bottom:5px;"><span style="display:inline-block;padding:0 5px;border-radius:4px;border:1px solid;font-size:10px;font-weight:800;margin-right:5px;${st}">${tag}</span><span>${text}</span></div>`;
+        })
+        .join("");
+    }
+    TOOLBOX_CHANGELOG.forEach((entry, idx) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "ro-tb-btn";
+      b.style.padding = "4px 8px";
+      b.style.fontSize = "11px";
+      b.dataset.idx = String(idx);
+      b.textContent = entry.ver;
+      b.onclick = () => { activeNewsIdx = idx; renderNews(); };
+      newsTabsEl.appendChild(b);
+    });
+    renderNews();
 
     const canvasEl = document.createElement("canvas");
     canvasEl.id = "ro-tb-canvas";
