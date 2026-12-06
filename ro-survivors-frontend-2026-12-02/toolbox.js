@@ -7,6 +7,8 @@
     speed: null, // null = original, or 1..5
     noSpeedPenalty: false,
     drop: null, // null = original, or 1..10
+    bossDrop: null, // null = follow drop, or 1..10
+    fragMult: 1, // 1, 2, 4, 6, 8, 10
     skipReveal: false,
     onlineCap: false,
     t3Jewel: false,
@@ -72,6 +74,8 @@
         speed: [1, 2, 3, 4, 5].includes(p.speed) ? p.speed : null,
         noSpeedPenalty: Boolean(p.noSpeedPenalty),
         drop: Number.isFinite(p.drop) && p.drop >= 1 && p.drop <= 10 ? Math.round(p.drop) : null,
+        bossDrop: Number.isFinite(p.bossDrop) && p.bossDrop >= 1 && p.bossDrop <= 10 ? Math.round(p.bossDrop) : null,
+        fragMult: [1, 2, 4, 6, 8, 10].includes(Number(p.fragMult)) ? Number(p.fragMult) : 1,
         skipReveal: Boolean(p.skipReveal),
         onlineCap: Boolean(p.onlineCap),
         t3Jewel: Boolean(p.t3Jewel),
@@ -272,7 +276,22 @@
     }
   }
 
+  let gameAccountApi = null;
+
   function readAccount() {
+    if (gameAccountApi?.Pt) {
+      try {
+        const doc = gameAccountApi.Pt();
+        if (doc && typeof doc === "object") {
+          doc.inventory = Array.isArray(doc.inventory) ? doc.inventory : [];
+          doc.cards = doc.cards && typeof doc.cards === "object" ? doc.cards : {};
+          doc.materials = doc.materials && typeof doc.materials === "object" ? doc.materials : {};
+          doc.unlocks = Array.isArray(doc.unlocks) ? doc.unlocks : [];
+          doc.jewels = doc.jewels && typeof doc.jewels === "object" ? doc.jewels : {};
+          return doc;
+        }
+      } catch {}
+    }
     try {
       const raw = localStorage.getItem(ACCOUNT_KEY);
       const doc = raw ? JSON.parse(raw) : {};
@@ -289,6 +308,12 @@
   }
 
   function writeAccount(doc) {
+    if (gameAccountApi?.Yo) {
+      try {
+        gameAccountApi.Yo(doc);
+        return;
+      } catch {}
+    }
     try {
       localStorage.setItem(ACCOUNT_KEY, JSON.stringify(doc));
     } catch {}
@@ -323,8 +348,9 @@
     }
   }
 
-  function computeEffectiveDrop(dt, orig) {
+  function computeEffectiveDrop(dt, orig, isBoss = false) {
     const base = state.noSpeedPenalty ? dt : orig;
+    if (isBoss && state.bossDrop !== null) return base * state.bossDrop;
     return state.drop !== null ? base * state.drop : base;
   }
 
@@ -332,13 +358,19 @@
   const INCENSE_COST = [20, 10, 5];
 
   window.__roToolbox = {
+    bindAccount(api) {
+      if (api && typeof api.Pt === "function" && typeof api.Yo === "function") {
+        gameAccountApi = api;
+      }
+    },
     getSpeed(origSpeed) {
       if (modalOpen) return 0;
       return state.speed !== null ? state.speed : origSpeed;
     },
-    calcDrop(dt, orig, pace) {
+    calcDrop(dt, orig, pace, diff, enemy) {
       lastDifficultyInfo = { dt, orig, pace };
-      return computeEffectiveDrop(dt, orig);
+      const isBoss = Boolean(enemy?.def?.boss);
+      return computeEffectiveDrop(dt, orig, isBoss);
     },
     isSkipReveal() {
       return state.skipReveal;
@@ -346,11 +378,17 @@
     isOnlineCap() {
       return state.onlineCap;
     },
-    canDropCard(game) {
+    canDropCard(game, enemy) {
       if (!state.onlineCap) return true;
-      game._tbCards = game._tbCards || 0;
-      if (game._tbCards >= 3) return false;
-      game._tbCards++;
+      if (enemy?.def?.boss) {
+        game._tbBossCards = game._tbBossCards || 0;
+        if (game._tbBossCards >= 2) return false;
+        game._tbBossCards++;
+        return true;
+      }
+      game._tbMobCards = game._tbMobCards || 0;
+      if (game._tbMobCards >= 3) return false;
+      game._tbMobCards++;
       return true;
     },
     canDropBossGear(game, enemy) {
@@ -458,8 +496,7 @@
           got.push({ kind: "cosmetic", id: cosId, dup });
           if (dup) {
             const fragId = FRAG_IDS[idx];
-            doc.materials[fragId] = (doc.materials[fragId] || 0) + 1;
-            got.push({ kind: "frag", ball: idx, count: 1 });
+            doc.materials[fragId] = (doc.materials[fragId] || 0) + (state.fragMult || 1);
           }
         }
       }
@@ -946,6 +983,8 @@
             </label>
           </div>
           <div class="ro-tb-grid" id="ro-tb-drop-grid"></div>
+          <div class="ro-tb-note" style="margin-top:8px;">頭目獨立掉率（<b id="ro-tb-boss-drop-cur">跟隨上方</b>）：</div>
+          <div class="ro-tb-grid" id="ro-tb-boss-drop-grid" style="margin-top:4px;"></div>
         </div>
 
         <div class="ro-tb-sec">
@@ -956,7 +995,7 @@
           </label>
           <label class="ro-tb-chk">
             <input type="checkbox" id="ro-tb-online-cap" />
-            <span><b>全地圖掉落上限比照線上</b>（套用每局小怪/Boss/卡片掉落上限）</span>
+            <span><b>全地圖掉落上限比照線上</b>（套用每局小怪/Boss/卡片掉落上限，小怪與頭目卡片分開計算）</span>
           </label>
           <label class="ro-tb-chk">
             <input type="checkbox" id="ro-tb-t3-jewel" />
@@ -970,6 +1009,10 @@
             <input type="checkbox" id="ro-tb-louyang-100" />
             <span>↳ <b>墨蛇出場機率 100%</b>（白素貞倒下必出墨蛇，不勾選則依原版 12.5% / 點香 50%）</span>
           </label>
+          <div class="ro-tb-row" style="margin:2px 0 8px 20px;">
+            <span>↳ 扭蛋碎片倍率：</span>
+            <div class="ro-tb-grid" id="ro-tb-frag-grid"></div>
+          </div>
           <label class="ro-tb-chk">
             <input type="checkbox" id="ro-tb-ms008" />
             <span><b>特殊挑戰（Ms008）過關發放獎勵</b>（直接獲得巴風特卡片 4147，上限 99 次；已領 <b id="ro-tb-ms008-cnt">0</b>/99）</span>
@@ -1041,6 +1084,8 @@
 
     const speedGrid = document.getElementById("ro-tb-speed-grid");
     const dropGrid = document.getElementById("ro-tb-drop-grid");
+    const bossDropGrid = document.getElementById("ro-tb-boss-drop-grid");
+    const fragGrid = document.getElementById("ro-tb-frag-grid");
     const posGrid = document.getElementById("ro-tb-pos-grid");
     const iconGrid = document.getElementById("ro-tb-icon-grid");
     const statGrid = document.getElementById("ro-tb-stat-grid");
@@ -1091,6 +1136,7 @@
 
       document.getElementById("ro-tb-speed-cur").textContent = state.speed !== null ? `x${state.speed}` : "原版";
       document.getElementById("ro-tb-drop-cur").textContent = state.drop !== null ? `手動 x${state.drop}` : state.noSpeedPenalty ? "不扣掉率" : "原版";
+      document.getElementById("ro-tb-boss-drop-cur").textContent = state.bossDrop !== null ? `獨立 x${state.bossDrop}` : "跟隨上方";
       document.getElementById("ro-tb-online-cnt").textContent = `${onlineEnabledCount}/5`;
       document.getElementById("ro-tb-ms008-cnt").textContent = String(state.ms008Count);
 
@@ -1129,6 +1175,13 @@
         const val = btn.dataset.val === "null" ? null : Number(btn.dataset.val);
         btn.classList.toggle("active", state.drop === val);
       }
+      for (const btn of bossDropGrid.querySelectorAll("button")) {
+        const val = btn.dataset.val === "null" ? null : Number(btn.dataset.val);
+        btn.classList.toggle("active", state.bossDrop === val);
+      }
+      for (const btn of fragGrid.querySelectorAll("button")) {
+        btn.classList.toggle("active", state.fragMult === Number(btn.dataset.val));
+      }
       for (const btn of posGrid.querySelectorAll("button")) {
         btn.classList.toggle("active", state.fabPos === btn.dataset.val);
       }
@@ -1139,6 +1192,38 @@
       for (const btn of statGrid.querySelectorAll("button")) {
         btn.classList.toggle("active", state.selectedStats.includes(btn.dataset.val));
       }
+    }
+
+    for (const bd of [null, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "ro-tb-btn";
+      b.style.padding = "4px 7px";
+      b.style.fontSize = "11px";
+      b.dataset.val = String(bd);
+      b.textContent = bd === null ? "跟隨" : `x${bd}`;
+      b.onclick = () => {
+        state.bossDrop = bd;
+        saveState();
+        refreshUI();
+      };
+      bossDropGrid.appendChild(b);
+    }
+
+    for (const fm of [1, 2, 4, 6, 8, 10]) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "ro-tb-btn";
+      b.style.padding = "4px 7px";
+      b.style.fontSize = "11px";
+      b.dataset.val = String(fm);
+      b.textContent = fm === 1 ? "原版" : `x${fm}`;
+      b.onclick = () => {
+        state.fragMult = fm;
+        saveState();
+        refreshUI();
+      };
+      fragGrid.appendChild(b);
     }
 
     for (const ic of FAB_ICONS) {
