@@ -74,7 +74,7 @@
     { key: "def", label: "DEF", en: "DEF", ja: "DEF", fmt: (v) => `${(Number(v) || 0).toFixed(1).replace(/\.0$/, "")}` },
     { key: "armor", label: "裝甲", en: "Armor", ja: "装甲", fmt: (v) => `${Math.round((Number(v) || 0) * 10) / 10}` },
     { key: "lifesteal", label: "吸血", en: "Lifesteal", ja: "吸血", fmt: (v) => `${((Number(v) || 0) * 100).toFixed(1).replace(/\.0$/, "")}%` },
-    { key: "pickupRadius", label: "拾取範圍", en: "Pickup", ja: "拾得範囲", fmt: (v) => `${Math.round(((Number(v) || 0) / 60) * 10) / 10}m` },
+    { key: "pickupRadius", label: "拾取範圍", en: "Pickup", ja: "拾得範囲", fmt: (v) => `${Math.round((Number(v) || 0) / 32)}m` },
     { key: "expMult", label: "EXP", en: "EXP", ja: "EXP", fmt: (v) => `+${Math.round(((Number(v) || 1) - 1) * 100)}%` },
     { key: "zenyMult", label: "Zeny", en: "Zeny", ja: "Zeny", fmt: (v) => `+${Math.round(((Number(v) || 1) - 1) * 100)}%` },
     { key: "powerMelee", label: "近戰威力", en: "Melee Power", ja: "近接威力", fmt: (v) => `+${Math.round((Number(v) || 0) * 100)}%` },
@@ -597,18 +597,23 @@
                   if (ws.length === 0) return `<div style="grid-column:1/-1;">${statLabel(d)} <b>1</b></div>`;
                   return ws
                     .map((w) => {
-                      let total = 1;
+                      let tgts = 1;
+                      let cnt = null;
                       try {
                         if (typeof w.targets === "function") {
-                          total = Number(w.targets(game)) || 1;
+                          tgts = Number(w.targets(game)) || 1;
                         } else {
-                          total = 1 + (w.up?.targets || 0) + (typeof w.mod === "function" ? (w.mod(game)?.targets || 0) : 0);
+                          tgts = 1 + (w.up?.targets || 0) + (typeof w.mod === "function" ? (w.mod(game)?.targets || 0) : 0);
+                        }
+                        if (typeof w.count === "function") {
+                          cnt = Number(w.count(game)) || 1;
                         }
                       } catch {}
                       const nm = w.id === game.weaponBasic
                         ? tl("普攻", "Basic", "通常")
                         : (gameAccountApi?.skillName ? gameAccountApi.skillName(w.id) : w.id);
-                      return `<div style="grid-column:1/-1;">${nm} ${tl("目標", "Targets", "目標")} <b>${total}</b></div>`;
+                      const cntPart = cnt !== null ? ` · ${tl("數量", "Qty", "数")} <b>${cnt}</b>` : "";
+                      return `<div style="grid-column:1/-1;">${nm} ${tl("目標", "Tgt", "目標")} <b>${tgts}</b>${cntPart}</div>`;
                     })
                     .join("");
                 }
@@ -1166,7 +1171,7 @@
         </div>
 
         <div class="ro-tb-sec">
-          <h4><span>📜 版本更新內容</span><span id="ro-tb-news-ver" style="color:#ffe39a;">v1.12</span></h4>
+          <h4><span>📜 版本更新內容</span><span id="ro-tb-news-ver" style="color:#ffe39a;">v1.13</span></h4>
           <div class="ro-tb-grid" id="ro-tb-news-tabs" style="margin-bottom:8px;"></div>
           <div id="ro-tb-news-body" style="background:rgba(12,15,24,0.72);color:#f3efe6;border:1px solid rgba(255,255,255,0.12);border-radius:8px;padding:8px 10px;font-size:11.5px;line-height:1.55;max-height:170px;overflow-y:auto;"></div>
         </div>
@@ -1180,6 +1185,14 @@
     document.body.appendChild(modal);
 
     const TOOLBOX_CHANGELOG = [
+      {
+        ver: "v1.13",
+        date: "2026-12-06",
+        items: [
+          ["調整", "戰鬥小視窗「拾取範圍」改為除以 32 並四捨五入只顯示整數公尺 (m)。"],
+          ["改善", "戰鬥小視窗「目標數」每個技能獨立一列同時顯示「目標 (w.targets)」與「數量 (w.count)」，升級 +1 數量／投射物或 +1 目標皆即時更新。"],
+        ],
+      },
       {
         ver: "v1.12",
         date: "2026-12-06",
