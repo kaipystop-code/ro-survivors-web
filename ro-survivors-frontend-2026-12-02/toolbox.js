@@ -423,7 +423,7 @@
     onBallPickup(ballIdx) {
       const idx = Number(ballIdx);
       if (idx >= 0 && idx <= 2) {
-        state.festivalBalls[idx] = (state.festivalBalls[idx] || 0) + 1;
+        state.festivalBalls[idx] = (state.festivalBalls[idx] || 0) + (state.fragMult || 1);
         saveState();
       }
     },
@@ -508,7 +508,7 @@
           got.push({ kind: "cosmetic", id: cosId, dup });
           if (dup) {
             const fragId = FRAG_IDS[idx];
-            doc.materials[fragId] = (doc.materials[fragId] || 0) + (state.fragMult || 1);
+            doc.materials[fragId] = (doc.materials[fragId] || 0) + 1;
           }
         }
       }
@@ -1025,7 +1025,7 @@
             <span>↳ <b>墨蛇出場機率 100%</b>（白素貞倒下必出墨蛇，不勾選則依原版 12.5% / 點香 50%）</span>
           </label>
           <div class="ro-tb-row" style="margin:2px 0 8px 20px;">
-            <span>↳ 扭蛋碎片倍率：</span>
+            <span>↳ 燈籠節寶珠掉落倍率：</span>
             <div class="ro-tb-grid" id="ro-tb-frag-grid"></div>
           </div>
           <label class="ro-tb-chk">
@@ -1099,7 +1099,7 @@
         </div>
 
         <div class="ro-tb-sec">
-          <h4><span>📜 版本更新內容</span><span id="ro-tb-news-ver" style="color:#ffe39a;">v1.8</span></h4>
+          <h4><span>📜 版本更新內容</span><span id="ro-tb-news-ver" style="color:#ffe39a;">v1.9</span></h4>
           <div class="ro-tb-grid" id="ro-tb-news-tabs" style="margin-bottom:8px;"></div>
           <div id="ro-tb-news-body" style="background:rgba(12,15,24,0.72);color:#f3efe6;border:1px solid rgba(255,255,255,0.12);border-radius:8px;padding:8px 10px;font-size:11.5px;line-height:1.55;max-height:170px;overflow-y:auto;"></div>
         </div>
@@ -1113,6 +1113,14 @@
     document.body.appendChild(modal);
 
     const TOOLBOX_CHANGELOG = [
+      {
+        ver: "v1.9",
+        date: "2026-12-06",
+        items: [
+          ["修正", "將洛陽倍率選項改為「燈籠節寶珠掉落倍率」（原版 / x2 / x4 / x6 / x8 / x10）：撿取 Boss 掉落寶珠時依倍率增加顆數，抽到重複外觀轉碎片維持原版 +1。"],
+          ["修正", "修復 T3 地圖裝備與神秘掉落品質被強制 100% 鎖定為聖物（Relic）的錯誤，恢復原版 T3 品質機率（4 條件全開時才依 1%～3%＋尋寶率掉落聖物）。"],
+        ],
+      },
       {
         ver: "v1.8",
         date: "2026-12-06",
