@@ -722,6 +722,57 @@
       }
       writeAccount(doc);
     },
+    presetsGet(charId) {
+      try {
+        const raw = localStorage.getItem("ro-survivors.presets.v1");
+        const all = raw ? JSON.parse(raw) : {};
+        const arr = Array.isArray(all?.[charId]) ? all[charId] : [];
+        return arr.filter((x) => x && typeof x.slot === "number" && x.data);
+      } catch {
+        return [];
+      }
+    },
+    presetsSave(charId, slot, data) {
+      const raw = localStorage.getItem("ro-survivors.presets.v1");
+      const all = raw ? JSON.parse(raw) : {};
+      const arr = Array.isArray(all?.[charId]) ? [...all[charId]] : [];
+      const idx = arr.findIndex((x) => x && x.slot === slot);
+      if (!data) {
+        if (idx >= 0) arr.splice(idx, 1);
+      } else {
+        const prev = idx >= 0 ? arr[idx] : null;
+        const entry = { slot, at: Date.now(), ...(prev?.name ? { name: prev.name } : {}), data };
+        if (idx >= 0) arr[idx] = entry;
+        else arr.push(entry);
+      }
+      all[charId] = arr;
+      localStorage.setItem("ro-survivors.presets.v1", JSON.stringify(all));
+    },
+    presetsRename(charId, slot, name) {
+      const raw = localStorage.getItem("ro-survivors.presets.v1");
+      const all = raw ? JSON.parse(raw) : {};
+      const arr = Array.isArray(all?.[charId]) ? [...all[charId]] : [];
+      const item = arr.find((x) => x && x.slot === slot);
+      const trimmed = String(name || "").trim() || null;
+      if (item) {
+        if (trimmed) item.name = trimmed;
+        else delete item.name;
+        all[charId] = arr;
+        localStorage.setItem("ro-survivors.presets.v1", JSON.stringify(all));
+      }
+      return trimmed;
+    },
+    presetsForget(charId) {
+      try {
+        const raw = localStorage.getItem("ro-survivors.presets.v1");
+        if (!raw) return;
+        const all = JSON.parse(raw);
+        if (all && typeof all === "object" && charId in all) {
+          delete all[charId];
+          localStorage.setItem("ro-survivors.presets.v1", JSON.stringify(all));
+        }
+      } catch {}
+    },
     getState() {
       return { ...state };
     },
@@ -1174,7 +1225,7 @@
         </div>
 
         <div class="ro-tb-sec">
-          <h4><span>📜 版本更新內容</span><span id="ro-tb-news-ver" style="color:#ffe39a;">v1.15</span></h4>
+          <h4><span>📜 版本更新內容</span><span id="ro-tb-news-ver" style="color:#ffe39a;">v1.16</span></h4>
           <div class="ro-tb-grid" id="ro-tb-news-tabs" style="margin-bottom:8px;"></div>
           <div id="ro-tb-news-body" style="background:rgba(12,15,24,0.72);color:#f3efe6;border:1px solid rgba(255,255,255,0.12);border-radius:8px;padding:8px 10px;font-size:11.5px;line-height:1.55;max-height:170px;overflow-y:auto;"></div>
         </div>
@@ -1189,124 +1240,132 @@
 
     const TOOLBOX_CHANGELOG = [
       {
+        ver: "v1.16",
+        date: "2026-12-07",
+        items: [
+          ["新增", "「預設組合（Presets）」全面單機化：儲存、命名、切換與刪除配裝直接保存於本機（並隨 .json 與 GitHub 雲端同步）。", "Offline Build Presets: save, rename, switch, and delete gear presets locally (synced with .json & GitHub cloud saves).", "ビルドプリセットのオフライン対応：装備構成の保存・名前変更・切替・削除をローカル保存に対応（.json・GitHub同期対応）。"],
+          ["新增", "更新日誌標籤與所有版本內容支援「繁中 / English / 日本語」三語系同步切換。", "Full trilingual (zh-TW / English / Japanese) support for all changelog entries and badges.", "更新履歴のタグと全バージョン内容を繁中・英語・日本語の3言語切り替えに対応。"],
+        ],
+      },
+      {
         ver: "v1.15",
         date: "2026-12-06",
         items: [
-          ["調整", "戰鬥小視窗第一個技能統一顯示「普攻」，目標／數量縮短為「目2 量3」緊湊格式，避免手機直立畫面過長。"],
-          ["新增", "新增「✨ 一鍵清除所有裝備「新」標籤」按鈕，可一次清除倉庫所有新掉落裝備的「新」標記。"],
+          ["調整", "戰鬥小視窗第一個技能統一顯示「普攻」，目標／數量縮短為「目2 量3」緊湊格式，避免手機直立畫面過長。", "HUD first skill always shows 'Basic' with compact 'T2 Q3' format to fit portrait mobile screens.", "戦闘HUDの先頭スキルを「通常」で統一し、目標・数を「目2 数3」に短縮して縦画面でも見やすく調整。"],
+          ["新增", "新增「✨ 一鍵清除所有裝備「新」標籤」按鈕，可一次清除倉庫所有新掉落裝備的「新」標記。", "Added 'Clear All New Gear Tags' button to mark all newly dropped gear as seen at once.", "「装備の「新」マークを一括消去」ボタンを追加し、倉庫内の未確認マークをまとめて消去可能に。"],
         ],
       },
       {
         ver: "v1.14",
         date: "2026-12-06",
         items: [
-          ["修正", "戰鬥小視窗「目標數」新增支援 w.targetCount(game)，讓火箭術、冰箭術、雷擊術、心靈爆破等法術類技能也能正確顯示即時目標／發數。"],
+          ["修正", "戰鬥小視窗「目標數」新增支援 w.targetCount(game)，讓火箭術、冰箭術、雷擊術、心靈爆破等法術類技能也能正確顯示即時目標／發數。", "HUD Targets now reads w.targetCount(game) for spell skills like Fire/Cold/Lightning Bolt and Napalm Beat.", "戦闘HUDのターゲット数が w.targetCount(game) に対応し、ボルト系魔法等の目標/発数を正確に表示。"],
         ],
       },
       {
         ver: "v1.13",
         date: "2026-12-06",
         items: [
-          ["調整", "戰鬥小視窗「拾取範圍」改為除以 32 並四捨五入只顯示整數公尺 (m)。"],
-          ["改善", "戰鬥小視窗「目標數」每個技能獨立一列同時顯示「目標 (w.targets)」與「數量 (w.count)」，升級 +1 數量／投射物或 +1 目標皆即時更新。"],
+          ["調整", "戰鬥小視窗「拾取範圍」改為除以 32 並四捨五入只顯示整數公尺 (m)。", "HUD Pickup radius now divides by 32 and rounds to integer meters (m).", "戦闘HUDの拾得範囲を 32 割り・四捨五入の整数メートル(m)表示に調整。"],
+          ["改善", "戰鬥小視窗「目標數」每個技能獨立一列同時顯示「目標 (w.targets)」與「數量 (w.count)」，升級 +1 數量／投射物或 +1 目標皆即時更新。", "HUD Targets shows each skill on its own row with both Targets and Qty.", "戦闘HUDのターゲット数をスキル毎に独立行で表示し、目標数と数量(発数)の両方を即時表示。"],
         ],
       },
       {
         ver: "v1.12",
         date: "2026-12-06",
         items: [
-          ["修正", "於工具箱內自動分段包裝 game.advance，在不修改遊戲原程式下突破每幀 5 步上限，讓 x6～x10 倍速真正生效。"],
+          ["修正", "於工具箱內自動分段包裝 game.advance，在不修改遊戲原程式下突破每幀 5 步上限，讓 x6～x10 倍速真正生效。", "Chunked game.advance inside toolbox.js to bypass the 5-steps-per-frame cap for true x6–x10 speed.", "game.advance をツール箱内で自動分割し、本体無改造で毎フレーム5ステップ上限を突破してx6〜x10倍速を実現。"],
         ],
       },
       {
         ver: "v1.11",
         date: "2026-12-06",
         items: [
-          ["新增", "戰鬥倍速選項擴展為 原版 / x1～x10。"],
-          ["修正", "戰鬥小視窗「目標數」改為呼叫遊戲原生 w.targets(game)（支援升級/天賦/詞綴覆寫），並改為普攻與各技能各自獨立一列顯示。"],
-          ["修正", "戰鬥小視窗與拾取範圍圈皆補上局內拾取增益 buffValue(\"pickup\")，與實際拾取距離完全一致。"],
+          ["新增", "戰鬥倍速選項擴展為 原版 / x1～x10。", "Expanded game speed options to Default / x1–x10.", "ゲーム速度の選択肢を デフォルト / x1〜x10 に拡張。"],
+          ["修正", "戰鬥小視窗「目標數」改為呼叫遊戲原生 w.targets(game)（支援升級/天賦/詞綴覆寫），並改為普攻與各技能各自獨立一列顯示。", "HUD Targets now calls native w.targets(game) with one row per skill.", "戦闘HUDのターゲット数が純正 w.targets(game) を参照するよう修正し、スキル別行表示に変更。"],
+          ["修正", "戰鬥小視窗與拾取範圍圈皆補上局內拾取增益 buffValue(\"pickup\")，與實際拾取距離完全一致。", "Added in-run buffValue(\"pickup\") to both HUD pickup display and pickup ring.", "戦闘HUDと拾得範囲リングにバフ分 buffValue(\"pickup\") を加算し、実際の拾得距離と一致させました。"],
         ],
       },
       {
         ver: "v1.10",
         date: "2026-12-06",
         items: [
-          ["修正", "Service Worker 預快取請求加上 ?v=SHELL 繞過 GitHub Pages CDN 舊快取，確保所有裝置強制同步最新版 T3 掉寶機率。"],
-          ["新增", "戰鬥即時屬性小視窗新增「目標數」，勾選後可獨立顯示普攻與各現行技能的目標數。"],
-          ["新增", "工具箱支援「繁中 / English / 日本語」三語系，跟隨遊戲內語言設定即時同步切換。"],
+          ["修正", "Service Worker 預快取請求加上 ?v=SHELL 繞過 GitHub Pages CDN 舊快取，確保所有裝置強制同步最新版 T3 掉寶機率。", "Added ?v=SHELL cache-busting to SW precache so devices always pull the latest T3 drop fix.", "SWプリキャッシュに ?v=SHELL を付与し、GitHub Pages CDNの古いキャッシュを回避して最新版を強制同期。"],
+          ["新增", "戰鬥即時屬性小視窗新增「目標數」，勾選後可獨立顯示普攻與各現行技能的目標數。", "Added per-skill Targets option to Combat Stats HUD.", "戦闘HUDにスキル別「ターゲット数」項目を追加。"],
+          ["新增", "工具箱支援「繁中 / English / 日本語」三語系，跟隨遊戲內語言設定即時同步切換。", "Added zh-TW / English / Japanese UI localization synced with game settings.", "ゲーム内言語設定に連動する繁中・英語・日本語の3言語対応を追加。"],
         ],
       },
       {
         ver: "v1.9",
         date: "2026-12-06",
         items: [
-          ["修正", "將洛陽倍率選項改為「燈籠節寶珠掉落倍率」（原版 / x2 / x4 / x6 / x8 / x10）：撿取 Boss 掉落寶珠時依倍率增加顆數，抽到重複外觀轉碎片維持原版 +1。"],
-          ["修正", "修復 T3 地圖裝備與神秘掉落品質被強制 100% 鎖定為聖物（Relic）的錯誤，恢復原版 T3 品質機率（4 條件全開時才依 1%～3%＋尋寶率掉落聖物）。"],
+          ["修正", "將洛陽倍率選項改為「燈籠節寶珠掉落倍率」（原版 / x2 / x4 / x6 / x8 / x10）：撿取 Boss 掉落寶珠時依倍率增加顆數，抽到重複外觀轉碎片維持原版 +1。", "Changed Louyang multiplier to Lantern Ball drop multiplier (x1–x10 on boss ball pickup); duplicate cosmetic fragments stay +1.", "洛陽倍率を「ランタン宝珠ドロップ倍率」(x1〜x10)に修正し、重複外観の欠片は通常+1に戻しました。"],
+          ["修正", "修復 T3 地圖裝備與神秘掉落品質被強制 100% 鎖定為聖物（Relic）的錯誤，恢復原版 T3 品質機率（4 條件全開時才依 1%～3%＋尋寶率掉落聖物）。", "Fixed T3 gear/mystery drops being forced 100% Relic; restored vanilla T3 rarity odds.", "T3マップの装備・ミステリードロップが100%レリック固定だった不具合を修正し、純正確率に復元。"],
         ],
       },
       {
         ver: "v1.8",
         date: "2026-12-06",
         items: [
-          ["新增", "加入「☁️ GitHub 雲端存檔（私密 Gist）」功能：貼上自己的 gist Token 即可一鍵備份、從雲端還原，並支援存檔變動後 3 秒自動同步。"],
-          ["改善", "自動同步加入空存檔防呆保護，避免本地尚未載入或為空時覆蓋雲端既有進度。"],
+          ["新增", "加入「☁️ GitHub 雲端存檔（私密 Gist）」功能：貼上自己的 gist Token 即可一鍵備份、從雲端還原，並支援存檔變動後 3 秒自動同步。", "Added Private GitHub Gist Cloud Save (manual backup/restore + 3s debounced auto-sync).", "「GitHub クラウドセーブ（非公開Gist）」を追加：ワンクリック保存/復元および変更3秒後の自動同期に対応。"],
+          ["改善", "自動同步加入空存檔防呆保護，避免本地尚未載入或為空時覆蓋雲端既有進度。", "Added empty-save guard to auto-sync so blank local saves never overwrite cloud data.", "空セーブ時にクラウド上のデータを上書きしない保護機能を追加。"],
         ],
       },
       {
         ver: "v1.7",
         date: "2026-12-06",
         items: [
-          ["修正", "緊急移除 bindAccount 內誤刪 localStorage[\"ro-survivors.account.v1\"] 的邏輯，並將 main-B5fPZH1M.js 綁定位置移至變數初始化之後，徹底避免存檔歸零。"],
-          ["修正", "提高工具箱「📜 版本更新內容」公告欄文字與版本標籤對比度，解決暗底字體過暗看不清楚的問題。"],
+          ["修正", "緊急移除 bindAccount 內誤刪 localStorage[\"ro-survivors.account.v1\"] 的邏輯，並將 main-B5fPZH1M.js 綁定位置移至變數初始化之後，徹底避免存檔歸零。", "Removed erroneous localStorage.removeItem(account) and fixed bindAccount TDZ order.", "bindAccount 内の誤削除ロジックとTDZ初期化順序を緊急修正し、セーブ消失を防止。"],
+          ["修正", "提高工具箱「📜 版本更新內容」公告欄文字與版本標籤對比度，解決暗底字體過暗看不清楚的問題。", "Improved changelog text contrast for readability.", "更新履歴テキストの視認性・コントラストを改善。"],
         ],
       },
       {
         ver: "v1.6",
         date: "2026-12-06",
         items: [
-          ["修正", "修復 main-B5fPZH1M.js 中 bindAccount 綁定位置錯誤，讓洛陽扭蛋與外觀/收藏（0/31、0/9）真正即時解鎖。"],
-          ["改善", "於工具箱內新增「📜 版本更新內容」公告區塊（仿照原版標籤樣式）。"],
+          ["修正", "修復 main-B5fPZH1M.js 中 bindAccount 綁定位置錯誤，讓洛陽扭蛋與外觀/收藏（0/31、0/9）真正即時解鎖。", "Fixed bindAccount placement so Louyang gacha unlocks cosmetics & collection immediately.", "bindAccount 呼び出し位置を修正し、洛陽ガチャの外観・コレクション解放が即時反映されるよう修正。"],
+          ["改善", "於工具箱內新增「📜 版本更新內容」公告區塊（仿照原版標籤樣式）。", "Added Changelog section inside the toolbox.", "ツール箱内に「更新履歴」セクションを追加。"],
         ],
       },
       {
         ver: "v1.5",
         date: "2026-12-06",
         items: [
-          ["修正", "修復洛陽抽到重複外觀時出現 z.gear.itemId 錯誤。"],
-          ["新增", "頭目與小怪掉率、每局卡片掉落上限（3 張 / 2 張）分開計算，支援頭目獨立掉率。"],
-          ["新增", "洛陽扭蛋碎片倍率選項（原版 / x2 / x4 / x6 / x8 / x10）。"],
+          ["修正", "修復洛陽抽到重複外觀時出現 z.gear.itemId 錯誤。", "Fixed z.gear.itemId error on duplicate Louyang cosmetic rolls.", "洛陽ガチャ重複外観時の z.gear.itemId エラーを修正。"],
+          ["新增", "頭目與小怪掉率、每局卡片掉落上限（3 張 / 2 張）分開計算，支援頭目獨立掉率。", "Separated boss/mob drop rates and per-run card caps (3/2), plus independent Boss drop rate.", "ボスと雑魚のドロップ率・カード上限を分離し、ボス個別ドロップ率を追加。"],
+          ["新增", "洛陽扭蛋碎片倍率選項（原版 / x2 / x4 / x6 / x8 / x10）。", "Added Louyang gacha multiplier options (Default / x2–x10).", "洛陽ガチャ倍率オプションを追加。"],
         ],
       },
       {
         ver: "v1.4",
         date: "2026-12-05",
         items: [
-          ["新增", "工具箱按鈕支援「只顯示圖示」迷你圓鈕與 5 種圖示選擇、底部關閉按鈕及 ESC 鍵關閉。"],
-          ["調整", "戰鬥即時屬性小視窗校正 31 項原版名稱與單位（拾取範圍改為公尺 m），離開戰鬥或暫停時自動隱藏。"],
-          ["調整", "拾取範圍圈（天藍）與普攻距離圈（金黃）拆分為獨立開關，層級壓在選單下方。"],
+          ["新增", "工具箱按鈕支援「只顯示圖示」迷你圓鈕與 5 種圖示選擇、底部關閉按鈕及 ESC 鍵關閉。", "Added icon-only mini FAB mode, 5 icon styles, bottom Close button, and ESC key close.", "アイコンのみ表示のミニボタン・5種アイコン・下部閉じるボタン・ESCキー閉じに対応。"],
+          ["調整", "戰鬥即時屬性小視窗校正 31 項原版名稱與單位（拾取範圍改為公尺 m），離開戰鬥或暫停時自動隱藏。", "Aligned 31 HUD stat names/units and auto-hide outside active combat.", "戦闘HUDの31項目名称・単位を修正し、戦闘外やポーズ時は自動非表示に調整。"],
+          ["調整", "拾取範圍圈（天藍）與普攻距離圈（金黃）拆分為獨立開關，層級壓在選單下方。", "Split pickup ring (blue) and attack reach ring (gold) into separate toggles.", "拾得範囲リングと通常攻撃リーチリングを個別トグルに分離。"],
         ],
       },
       {
         ver: "v1.3",
         date: "2026-12-05",
         items: [
-          ["新增", "MVP 月夜貓「月之鐘 / 封印之鐘」方向箭頭、發光路線與小王指標引導。"],
-          ["新增", "單機版寶石匠（製作 / 分解 / 鑲嵌 / 拆下）與工具箱按鈕 5 種角落位置切換。"],
+          ["新增", "MVP 月夜貓「月之鐘 / 封印之鐘」方向箭頭、發光路線與小王指標引導。", "Added Moonlight Flower bell direction arrows, glow path, and mini-boss markers.", "MVP月夜猫「月の鐘」方向矢印・光のルート・ミニボス案内を追加。"],
+          ["新增", "單機版寶石匠（製作 / 分解 / 鑲嵌 / 拆下）與工具箱按鈕 5 種角落位置切換。", "Added offline Jeweler (craft/break/socket/unsocket) and 5 FAB corner positions.", "オフライン宝石職人機能とツール箱ボタン5箇所配置切替を追加。"],
         ],
       },
       {
         ver: "v1.2",
         date: "2026-12-05",
         items: [
-          ["新增", "「線上版機制還原」5 項開關：跳過掉落確認視窗、掉落上限、T3 寶石、洛陽地圖、Ms008 獎勵（99 次上限）。"],
+          ["新增", "「線上版機制還原」5 項開關：跳過掉落確認視窗、掉落上限、T3 寶石、洛陽地圖、Ms008 獎勵（99 次上限）。", "Added 5 Online Parity toggles: Skip Reveal, Drop Caps, T3 Jewels, Louyang, Ms008 Reward.", "オンライン仕様再現5項目（確認省略・上限・T3宝石・洛陽・Ms008報酬）を追加。"],
         ],
       },
       {
         ver: "v1.0–1.1",
         date: "2026-12-05",
         items: [
-          ["新增", "獨立外掛工具箱：存檔下載/上傳（.json 與存檔碼）、x1～x5 即時倍速、x1～x10 掉率與不扣掉率開關。"],
-          ["改善", "Service Worker 加入 skipWaiting() 自動更新機制。"],
+          ["新增", "獨立外掛工具箱：存檔下載/上傳（.json 與存檔碼）、x1～x5 即時倍速、x1～x10 掉率與不扣掉率開關。", "Initial standalone toolbox: save export/import, real-time speed, drop rate multipliers.", "独立ツール箱初版：セーブ入出力、リアルタイム倍速、ドロップ倍率・低下無効化。"],
+          ["改善", "Service Worker 加入 skipWaiting() 自動更新機制。", "Added skipWaiting() auto-update to Service Worker.", "Service Worker に skipWaiting() 自動更新を追加。"],
         ],
       },
     ];
@@ -1320,6 +1379,12 @@
       "調整": "background:rgba(58,109,240,0.28);border-color:#79a3ff;color:#b8d0ff;",
       "改善": "background:rgba(155,89,182,0.28);border-color:#c38be0;color:#e5c2f7;",
     };
+    const tagI18n = {
+      "新增": ["新增", "New", "追加"],
+      "修正": ["修正", "Fix", "修正"],
+      "調整": ["調整", "Adjust", "調整"],
+      "改善": ["改善", "Improve", "改善"],
+    };
     function renderNews() {
       const entry = TOOLBOX_CHANGELOG[activeNewsIdx] || TOOLBOX_CHANGELOG[0];
       newsVerEl.textContent = `${entry.ver} · ${entry.date}`;
@@ -1327,9 +1392,11 @@
         btn.classList.toggle("active", Number(btn.dataset.idx) === activeNewsIdx);
       }
       newsBodyEl.innerHTML = entry.items
-        .map(([tag, text]) => {
+        .map(([tag, zh, en, ja]) => {
           const st = tagColors[tag] || tagColors["調整"];
-          return `<div style="margin-bottom:5px;color:#f3efe6;"><span style="display:inline-block;padding:0 5px;border-radius:4px;border:1px solid;font-size:10px;font-weight:800;margin-right:5px;${st}">${tag}</span><span style="color:#f3efe6;">${text}</span></div>`;
+          const tagLbl = tagI18n[tag] ? tl(...tagI18n[tag]) : tag;
+          const text = tl(zh, en || zh, ja || en || zh);
+          return `<div style="margin-bottom:5px;color:#f3efe6;"><span style="display:inline-block;padding:0 5px;border-radius:4px;border:1px solid;font-size:10px;font-weight:800;margin-right:5px;${st}">${tagLbl}</span><span style="color:#f3efe6;">${text}</span></div>`;
         })
         .join("");
     }
@@ -2133,6 +2200,7 @@
       applyLang();
       refreshUI();
       refreshCloudUI();
+      renderNews();
     });
 
     applyLang();
