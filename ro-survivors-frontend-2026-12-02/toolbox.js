@@ -1225,7 +1225,7 @@
         </div>
 
         <div class="ro-tb-sec">
-          <h4><span>📜 版本更新內容</span><span id="ro-tb-news-ver" style="color:#ffe39a;">v1.16</span></h4>
+          <h4><span>📜 版本更新內容</span><span id="ro-tb-news-ver" style="color:#ffe39a;">v1.17</span></h4>
           <div class="ro-tb-grid" id="ro-tb-news-tabs" style="margin-bottom:8px;"></div>
           <div id="ro-tb-news-body" style="background:rgba(12,15,24,0.72);color:#f3efe6;border:1px solid rgba(255,255,255,0.12);border-radius:8px;padding:8px 10px;font-size:11.5px;line-height:1.55;max-height:170px;overflow-y:auto;"></div>
         </div>
@@ -1239,6 +1239,13 @@
     document.body.appendChild(modal);
 
     const TOOLBOX_CHANGELOG = [
+      {
+        ver: "v1.17",
+        date: "2026-12-07",
+        items: [
+          ["新增", "「無盡之塔（Endless Tower）」單機化：離線免登入即可挑戰無盡之塔（需二轉並擊敗至少 1 隻 MVP），自動儲存最高樓層、無盡天賦點數與塔內技能組。", "Offline Endless Tower: enter without server login (requires 2nd job & 1+ MVP), saving best floor, tower points/upgrades, and skill loadouts locally.", "エンドレス・タワーのオフライン対応：ログイン不要で挑戦可能（2次職＆MVP1体以上撃破が必要）。最高階層・タワーポイント強化・スキル構成をローカル保存。"],
+        ],
+      },
       {
         ver: "v1.16",
         date: "2026-12-07",
