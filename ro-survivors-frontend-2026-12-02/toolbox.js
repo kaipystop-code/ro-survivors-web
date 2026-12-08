@@ -11,6 +11,7 @@
     fragMult: 1, // 1, 2, 4, 6, 8, 10
     skipReveal: false,
     onlineCap: false,
+    cardCapPerId: 2,
     t3Jewel: false,
     louyangOnline: false,
     louyangSnake100: false,
@@ -106,6 +107,7 @@
         fragMult: [1, 2, 4, 6, 8, 10].includes(Number(p.fragMult)) ? Number(p.fragMult) : 1,
         skipReveal: Boolean(p.skipReveal),
         onlineCap: Boolean(p.onlineCap),
+        cardCapPerId: Number.isFinite(p.cardCapPerId) && p.cardCapPerId >= 1 && p.cardCapPerId <= 9 ? Math.round(p.cardCapPerId) : 2,
         t3Jewel: Boolean(p.t3Jewel),
         louyangOnline: Boolean(p.louyangOnline),
         louyangSnake100: Boolean(p.louyangSnake100),
@@ -415,17 +417,14 @@
     isOnlineCap() {
       return state.onlineCap;
     },
-    canDropCard(game, enemy) {
+    canDropCard(game, cardId, enemy) {
       if (!state.onlineCap) return true;
-      if (enemy?.def?.boss) {
-        game._tbBossCards = game._tbBossCards || 0;
-        if (game._tbBossCards >= 2) return false;
-        game._tbBossCards++;
-        return true;
-      }
-      game._tbMobCards = game._tbMobCards || 0;
-      if (game._tbMobCards >= 3) return false;
-      game._tbMobCards++;
+      const key = cardId ?? enemy?.def?.id ?? "unknown";
+      game._tbCardsById = game._tbCardsById || new Map();
+      const cur = game._tbCardsById.get(key) || 0;
+      const limit = Math.max(1, Math.min(9, Number(state.cardCapPerId) || 2));
+      if (cur >= limit) return false;
+      game._tbCardsById.set(key, cur + 1);
       return true;
     },
     canDropBossGear(game, enemy) {
@@ -1135,8 +1134,12 @@
           </label>
           <label class="ro-tb-chk">
             <input type="checkbox" id="ro-tb-online-cap" />
-            <span><b>全地圖掉落上限比照線上</b>（套用每局小怪/Boss/卡片掉落上限，小怪與頭目卡片分開計算）</span>
+            <span><b>全地圖掉落上限比照線上</b>（每種卡片依下方設定各自計算單場上限，Boss 裝備每隻上限 2 件）</span>
           </label>
+          <div class="ro-tb-row" style="margin:2px 0 8px 20px;">
+            <span>↳ 每種卡片單場上限：</span>
+            <div class="ro-tb-grid" id="ro-tb-cardcap-grid"></div>
+          </div>
           <label class="ro-tb-chk">
             <input type="checkbox" id="ro-tb-t3-jewel" />
             <span><b>T3 寶石掉落比照線上</b>（T3 Boss 一般 100% / Easy 33% 掉落綠色寶石）</span>
@@ -1225,7 +1228,7 @@
         </div>
 
         <div class="ro-tb-sec">
-          <h4><span>📜 版本更新內容</span><span id="ro-tb-news-ver" style="color:#ffe39a;">v1.17</span></h4>
+          <h4><span>📜 版本更新內容</span><span id="ro-tb-news-ver" style="color:#ffe39a;">v1.18</span></h4>
           <div class="ro-tb-grid" id="ro-tb-news-tabs" style="margin-bottom:8px;"></div>
           <div id="ro-tb-news-body" style="background:rgba(12,15,24,0.72);color:#f3efe6;border:1px solid rgba(255,255,255,0.12);border-radius:8px;padding:8px 10px;font-size:11.5px;line-height:1.55;max-height:170px;overflow-y:auto;"></div>
         </div>
@@ -1239,6 +1242,14 @@
     document.body.appendChild(modal);
 
     const TOOLBOX_CHANGELOG = [
+      {
+        ver: "v1.18",
+        date: "2026-12-08",
+        items: [
+          ["調整", "「全地圖掉落上限比照線上」改為依每種卡片各自計算單場掉落上限（不再讓前面小怪吃光後面怪物或頭目的掉卡名額）。", "Online Drop Caps now tracks the per-run limit separately for each card type, so early mobs won't block later bosses from dropping cards.", "「オンライン基準のドロップ上限」をカード種類別の個別カウントに変更し、序盤の雑魚でボスのカード枠が埋まらないように改善。"],
+          ["新增", "新增「每種卡片單場上限」自訂選項（預設 2 張，可自由設定 1～9 張）。", "Added customizable per-card-type drop limit per run (default 2, configurable 1–9).", "1戦あたりのカード種類別ドロップ上限を1〜9枚で設定できる機能を追加（初期値2枚）。"],
+        ],
+      },
       {
         ver: "v1.17",
         date: "2026-12-07",
@@ -1433,6 +1444,7 @@
     const dropGrid = document.getElementById("ro-tb-drop-grid");
     const bossDropGrid = document.getElementById("ro-tb-boss-drop-grid");
     const fragGrid = document.getElementById("ro-tb-frag-grid");
+    const cardCapGrid = document.getElementById("ro-tb-cardcap-grid");
     const posGrid = document.getElementById("ro-tb-pos-grid");
     const iconGrid = document.getElementById("ro-tb-icon-grid");
     const statGrid = document.getElementById("ro-tb-stat-grid");
@@ -1529,6 +1541,11 @@
       for (const btn of fragGrid.querySelectorAll("button")) {
         btn.classList.toggle("active", state.fragMult === Number(btn.dataset.val));
       }
+      for (const btn of cardCapGrid.querySelectorAll("button")) {
+        btn.classList.toggle("active", state.cardCapPerId === Number(btn.dataset.val));
+        btn.disabled = !state.onlineCap;
+        btn.style.opacity = state.onlineCap ? "1" : "0.45";
+      }
       for (const btn of posGrid.querySelectorAll("button")) {
         btn.classList.toggle("active", state.fabPos === btn.dataset.val);
       }
@@ -1572,6 +1589,22 @@
         refreshUI();
       };
       fragGrid.appendChild(b);
+    }
+
+    for (const cc of [1, 2, 3, 4, 5, 6, 7, 8, 9]) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "ro-tb-btn";
+      b.style.padding = "4px 7px";
+      b.style.fontSize = "11px";
+      b.dataset.val = String(cc);
+      b.textContent = String(cc);
+      b.onclick = () => {
+        state.cardCapPerId = cc;
+        saveState();
+        refreshUI();
+      };
+      cardCapGrid.appendChild(b);
     }
 
     for (const ic of FAB_ICONS) {
@@ -2074,7 +2107,11 @@
       };
       setLbl("ro-tb-nopenalty", tl("開倍速不扣掉落率（取消 ÷2 / ÷3）", "No speed drop penalty (remove ÷2 / ÷3)", "倍速時のドロップ低下を無効化 (÷2 / ÷3解除)"));
       setLbl("ro-tb-skip-reveal", tl("<b>跳過掉落物確認視窗</b>（撿到裝備/卡片改為右上角文字提示，不暫停戰鬥）", "<b>Skip Drop Reveal Popup</b> (toast only, no pause)", "<b>ドロップ確認ポップアップを省略</b>（戦闘を止めず通知のみ）"));
-      setLbl("ro-tb-online-cap", tl("<b>全地圖掉落上限比照線上</b>（套用每局小怪/Boss/卡片掉落上限，小怪與頭目卡片分開計算）", "<b>Online Drop Caps</b> (separate mob/boss card caps)", "<b>オンライン基準のドロップ上限</b>（雑魚/ボスカード上限を分離）"));
+      setLbl("ro-tb-online-cap", tl(
+        "<b>全地圖掉落上限比照線上</b>（每種卡片依下方設定各自計算單場上限，Boss 裝備每隻上限 2 件）",
+        "<b>Online Drop Caps</b> (per-card-type limit below; Boss gear capped at 2 per boss)",
+        "<b>オンライン基準のドロップ上限</b>（下のカード種類別上限を適用、ボス装備は各2個まで）"
+      ));
       setLbl("ro-tb-t3-jewel", tl("<b>T3 寶石掉落比照線上</b>（T3 Boss 一般 100% / Easy 33% 掉落綠色寶石）", "<b>T3 Boss Jewel Drops</b> (Normal 100% / Easy 33%)", "<b>T3 ボス宝石ドロップ</b>（通常 100% / Easy 33%）"));
       setLbl("ro-tb-louyang", tl("<b>洛陽地圖比照線上</b>（小怪掉裝備/卡片、白素貞後 12.5%/點香 50% 出墨蛇、本機開扭蛋與製香）", "<b>Louyang Online Mode</b> (mobs drop loot/cards, Dark Snake, local gacha/incense)", "<b>洛陽マップ再現</b>（雑魚ドロップ・黒蛇出現・ローカルガチャ/お香）"));
       setLbl("ro-tb-louyang-100", tl("↳ <b>墨蛇出場機率 100%</b>（白素貞倒下必出墨蛇，不勾選則依原版 12.5% / 點香 50%）", "↳ <b>100% Dark Snake Spawn</b> (guaranteed after White Lady)", "↳ <b>黒蛇出現率 100%</b>（白素貞撃破後に確定出現）"));
@@ -2104,6 +2141,8 @@
       }
       const fragLabel = fragGrid.previousElementSibling;
       if (fragLabel) fragLabel.textContent = tl("↳ 燈籠節寶珠掉落倍率：", "↳ Lantern Ball Drop Mult:", "↳ ランタン宝珠ドロップ倍率:");
+      const cardCapLabel = cardCapGrid.previousElementSibling;
+      if (cardCapLabel) cardCapLabel.textContent = tl("↳ 每種卡片單場上限：", "↳ Per-Card Limit / Run:", "↳ カード種類別上限/戦:");
       const posLabel = posGrid.previousElementSibling;
       if (posLabel) posLabel.textContent = tl("按鈕位置：", "Button Pos:", "ボタン位置:");
       const iconLabel = iconGrid.previousElementSibling;
