@@ -176,6 +176,8 @@
     loot: 0,
     cards: 0,
     eggs: 0,
+    banished: 0,
+    rerolled: 0,
     lootLog: new Map(), // key -> { type, name, q, count }
     lastStatus: "",
   };
@@ -379,9 +381,15 @@
             break;
           }
 
-          // Lock core skills: banish non-core / temp filler / avoided skills
+          // Banish avoided skills when lockCoreBanish is enabled (even if no core priority set)
+          if (script.lockCoreBanish && script.avoid.includes(c.id)) {
+            targetIdx = i;
+            break;
+          }
+
+          // Lock core skills: banish non-core / temp filler skills
           if (script.lockCoreBanish && priSet.size > 0 && !priSet.has(c.id) && !isBasic) {
-            if (script.avoid.includes(c.id) || game._apTempFillers.has(c.id)) {
+            if (game._apTempFillers.has(c.id)) {
               targetIdx = i;
               break;
             }
@@ -403,6 +411,7 @@
         } catch {
           break;
         }
+        session.banished++;
         if (rep) {
           choices[targetIdx] = rep;
         } else {
@@ -451,6 +460,7 @@
           break;
         }
         if (!rep) break;
+        session.rerolled++;
         choices[bestCoreIdx] = rep;
       }
     }
@@ -630,6 +640,7 @@
         }
         singleUsed++;
         if (rep) {
+          session.rerolled++;
           choices[emptyTargetIdx] = rep;
           continue;
         }
@@ -649,6 +660,7 @@
         }
         allUsed++;
         if (Array.isArray(nextHand) && nextHand.length > 0) {
+          session.rerolled++;
           const valid = nextHand.filter((c) => {
             if (!c) return false;
             const eq = equippedSlots?.get?.(c.slot);
@@ -1427,6 +1439,31 @@
       const box = document.createElement("div");
       box.className = "ro-ap-adv-box";
 
+      if (!state.autoPick || !state.autoChest) {
+        const warn = document.createElement("div");
+        warn.style.cssText = "background:rgba(255,180,64,0.14);border:1px solid rgba(255,196,86,0.55);border-radius:7px;padding:6px 8px;margin-bottom:8px;font-size:11.5px;color:#ffe29b;display:flex;align-items:center;justify-content:space-between;gap:8px;";
+        const msg = document.createElement("span");
+        msg.textContent = tl(
+          "⚠️ 上方「自動選技 / 自動開寶箱」未勾選，升級或開箱時會暫停改為手動（下方腳本不會自動執行）。",
+          "⚠️ Auto-Pick / Auto-Chest above is OFF, so level-ups/chests will pause for manual picking.",
+          "⚠️ 上部の「自動選択 / 自動宝箱」がOFFのため、手動選択で停止します。"
+        );
+        const fixBtn = document.createElement("button");
+        fixBtn.type = "button";
+        fixBtn.className = "ro-ap-btn primary";
+        fixBtn.style.cssText = "flex-shrink:0;padding:4px 8px;font-size:11px;";
+        fixBtn.textContent = tl("一鍵開啟", "Enable", "ONにする");
+        fixBtn.onclick = () => {
+          state.autoPick = true;
+          state.autoChest = true;
+          saveState();
+          refreshUI();
+        };
+        warn.appendChild(msg);
+        warn.appendChild(fixBtn);
+        box.appendChild(warn);
+      }
+
       // 1. Must-have aspects (ignore rarity)
       const mustLbl = document.createElement("div");
       mustLbl.className = "ro-ap-sub-lbl";
@@ -1687,8 +1724,8 @@
     setText("ro-ap-script-import", tl("📥 匯入腳本碼", "📥 Import", "📥 読込"));
     setText("ro-ap-script-clear", tl("🗑️ 清空此職", "🗑️ Clear Class", "🗑️ 初期化"));
 
-    setChkLabel("ro-ap-autopick", tl("<b>自動啟用自動選技（autoPick）</b>", "<b>Auto-Pick Skills (autoPick)</b>", "<b>スキル自動選択ON</b>"));
-    setChkLabel("ro-ap-autochest", tl("<b>自動啟用自動開寶箱（autoChest）</b>", "<b>Auto-Open Chests (autoChest)</b>", "<b>宝箱自動選択ON</b>"));
+    setChkLabel("ro-ap-autopick", tl("<b>自動選技</b>（升級不暫停，依下方策略／職業腳本自動選）", "<b>Auto-Pick Skills</b> (no pause, uses script/strategy below)", "<b>自動スキル選択</b>（一時停止せず下のスクリプトで選択）"));
+    setChkLabel("ro-ap-autochest", tl("<b>自動開寶箱</b>（開箱不暫停，依下方 6 槽位腳本自動選）", "<b>Auto-Open Chests</b> (no pause, uses 6-slot script below)", "<b>自動宝箱</b>（一時停止せず下の6枠設定で選択）"));
     setChkLabel("ro-ap-autodeity", tl("<b>自動選神明（依職業腳本 ★優先順位）</b>", "<b>Auto-Pick Deity (follows ★priority)</b>", "<b>Deity自動選択（★優先順）</b>"));
     setChkLabel("ro-ap-autobell", tl("<b>月夜貓大鐘自動進安全圈</b>（被封印時先靠近封印小王，解封即進圈）", "<b>Moonlight Bell Auto-Safe Zone</b> (approaches seal boss if sealed)", "<b>月夜猫の鐘 自動安全圏</b>（封印時はボスへ接近）"));
     setChkLabel("ro-ap-autopickup", tl("<b>精簡自動撿物</b>（拉觸控搖桿立即手動讓權 2 秒）", "<b>Smart Pickup Move</b> (yields 2s on manual joystick)", "<b>軽量アイテム回収</b>（手動操作時は2秒譲歩）"));
@@ -1799,10 +1836,15 @@
       const timeStr = leftMs !== null ? ` · ⏳ <b>${formatMMSS(leftMs / 1000)}</b>` : "";
       const batPct = getBatteryPct();
       const batStr = batPct !== null ? ` · 🔋 <b>${batPct}%</b>` : "";
+      const pLeft = lastGameRef?.perksLeft;
+      const perkStr = pLeft
+        ? `（${tl("本場剩餘 放逐", "Left: Banish", "残り 追放")} <b>${pLeft.banish ?? 0}</b> · ${tl("單抽", "1x", "単")} <b>${pLeft.reroll_card ?? 0}</b> · ${tl("全抽", "All", "全")} <b>${pLeft.reroll ?? 0}</b>）`
+        : "";
       statsBoxEl.innerHTML = [
         `${tl("鎖定關卡", "Stage", "対象")}：<b>${getLastStageLabel()}</b>`,
         `${tl("完成場次", "Runs", "回数")}：<b>${session.runs}${capStr}</b>（${tl("勝", "W", "勝")} <b>${session.wins}</b> / ${tl("敗", "L", "敗")} <b>${session.losses}</b>${session.lossStreak > 0 ? ` · ${tl("連敗", "Streak", "連敗")} <b>${session.lossStreak}</b>` : ""}）${timeStr}${batStr}`,
         `${tl("累計掉落", "Loot", "累計")}：${tl("裝備", "Gear", "装備")} <b>${session.loot}</b> · ${tl("卡片", "Cards", "カード")} <b>${session.cards}</b> · ${tl("寵物蛋", "Eggs", "卵")} <b>${session.eggs}</b>`,
+        `🚫 ${tl("自動放逐", "Banished", "自動追放")}：<b>${session.banished}</b> · 🎲 ${tl("重抽", "Rerolls", "リロール")}：<b>${session.rerolled}</b> ${perkStr}`,
       ].join("<br>");
     }
 
