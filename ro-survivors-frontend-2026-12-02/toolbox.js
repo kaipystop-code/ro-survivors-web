@@ -775,7 +775,356 @@
     getState() {
       return { ...state };
     },
+    openEnchanter(ctx) {
+      openEnchanterModal(ctx);
+    },
   };
+
+  function openEnchanterModal(ctx) {
+    const core = window.__roEnchanterCore;
+    if (!ctx || !core) {
+      alert("附魔核心尚未載入，請重新整理頁面後再試。");
+      return;
+    }
+
+    const BASE_SLOT_COST = { 1: 50, 2: 120, 3: 250 };
+    const BASE_SKILL_COST = { 1: 80, 2: 180, 3: 350 };
+    const QUALITY_NAMES = ["普通", "優良", "稀有", "史詩", "傳說", "Relic"];
+    const QUALITY_COLORS = ["#e6ecf7", "#5be37b", "#59b3ff", "#c77dff", "#ffb84d", "#ff6b6b"];
+
+    let oldModal = document.getElementById("ro-ench-modal");
+    if (oldModal) oldModal.remove();
+
+    if (!document.getElementById("ro-ench-style")) {
+      const st = document.createElement("style");
+      st.id = "ro-ench-style";
+      st.textContent = `
+        #ro-ench-modal {
+          position: fixed; inset: 0; z-index: 2147483001;
+          background: rgba(8, 11, 20, 0.72); backdrop-filter: blur(4px);
+          display: flex; align-items: center; justify-content: center;
+          padding: 16px; font-family: "Nunito", "Segoe UI", system-ui, sans-serif;
+          color: #eef3ff;
+        }
+        #ro-ench-box {
+          width: min(820px, 100%); max-height: 90vh; display: flex; flex-direction: column;
+          background: linear-gradient(180deg, #1b2234 0%, #141a29 100%);
+          border: 1px solid rgba(155, 180, 240, 0.28); border-radius: 14px;
+          box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65); overflow: hidden;
+        }
+        #ro-ench-head {
+          display: flex; align-items: center; justify-content: space-between;
+          padding: 13px 18px; background: rgba(255, 255, 255, 0.04);
+          border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+        }
+        #ro-ench-head h3 { margin: 0; font-size: 16px; font-weight: 800; color: #ffe39b; }
+        #ro-ench-kafra { font-size: 13px; color: #9fc5ff; margin-left: auto; margin-right: 14px; }
+        #ro-ench-kafra b { color: #ffd970; font-size: 14px; }
+        #ro-ench-close {
+          background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.16);
+          color: #eef3ff; border-radius: 8px; padding: 5px 10px; cursor: pointer; font-weight: 700;
+        }
+        #ro-ench-body {
+          display: grid; grid-template-columns: 270px 1fr; gap: 14px; padding: 16px;
+          overflow: hidden; flex: 1; min-height: 360px;
+        }
+        @media (max-width: 680px) { #ro-ench-body { grid-template-columns: 1fr; overflow-y: auto; } }
+        #ro-ench-list {
+          overflow-y: auto; display: flex; flex-direction: column; gap: 6px;
+          padding-right: 4px; max-height: 62vh;
+        }
+        .ro-ench-item {
+          text-align: left; padding: 9px 11px; border-radius: 9px; cursor: pointer;
+          background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08);
+          color: #eef3ff; transition: 0.12s;
+        }
+        .ro-ench-item:hover { background: rgba(255,255,255,0.09); }
+        .ro-ench-item.active { background: rgba(255, 211, 107, 0.14); border-color: rgba(255, 211, 107, 0.55); }
+        .ro-ench-item .nm { font-size: 13px; font-weight: 800; display: block; }
+        .ro-ench-item .meta { font-size: 11px; color: #aab7d4; margin-top: 2px; display: flex; gap: 6px; align-items: center; }
+        .ro-ench-tag {
+          display: inline-block; padding: 1px 6px; border-radius: 4px; font-size: 10px; font-weight: 800;
+          background: rgba(91, 227, 123, 0.16); color: #7df298; border: 1px solid rgba(91, 227, 123, 0.35);
+        }
+        #ro-ench-detail {
+          overflow-y: auto; background: rgba(0, 0, 0, 0.22); border: 1px solid rgba(255,255,255,0.08);
+          border-radius: 11px; padding: 14px; display: flex; flex-direction: column; gap: 10px;
+        }
+        .ro-ench-row {
+          display: flex; align-items: center; justify-content: space-between; gap: 10px;
+          padding: 8px 10px; border-radius: 8px; background: rgba(255,255,255,0.04);
+          border: 1px solid rgba(255,255,255,0.07); font-size: 13px;
+        }
+        .ro-ench-row.skill {
+          background: rgba(255, 184, 77, 0.10); border-color: rgba(255, 184, 77, 0.35);
+        }
+        .ro-ench-row.locked { opacity: 0.6; }
+        .ro-ench-btn {
+          padding: 6px 11px; border-radius: 7px; border: 1px solid rgba(255, 211, 107, 0.5);
+          background: rgba(255, 211, 107, 0.16); color: #ffe39b; font-size: 12px; font-weight: 800;
+          cursor: pointer; white-space: nowrap;
+        }
+        .ro-ench-btn:hover:not(:disabled) { background: rgba(255, 211, 107, 0.28); }
+        .ro-ench-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+        .ro-ench-btn.keep {
+          border-color: rgba(159, 197, 255, 0.45); background: rgba(159, 197, 255, 0.12); color: #cde1ff;
+        }
+        .ro-ench-btn.apply {
+          border-color: rgba(91, 227, 123, 0.6); background: rgba(91, 227, 123, 0.2); color: #9effb4;
+        }
+        #ro-ench-cmp {
+          margin-top: 4px; padding: 12px; border-radius: 10px;
+          background: rgba(34, 46, 76, 0.85); border: 1px solid rgba(255, 211, 107, 0.45);
+        }
+        .ro-ench-cmp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 10px 0; }
+        .ro-ench-cmp-box {
+          padding: 10px; border-radius: 8px; background: rgba(0, 0, 0, 0.28);
+          border: 1px solid rgba(255, 255, 255, 0.1); font-size: 13px;
+        }
+        .ro-ench-cmp-box small { display: block; color: #9aa8c7; font-size: 11px; margin-bottom: 4px; }
+      `;
+      document.head.appendChild(st);
+    }
+
+    const modal = document.createElement("div");
+    modal.id = "ro-ench-modal";
+    modal.innerHTML = `
+      <div id="ro-ench-box">
+        <div id="ro-ench-head">
+          <h3>附魔重鑄師 · 詞條重鑄</h3>
+          <span id="ro-ench-kafra"></span>
+          <button id="ro-ench-close" type="button">關閉 (ESC)</button>
+        </div>
+        <div id="ro-ench-body">
+          <div id="ro-ench-list"></div>
+          <div id="ro-ench-detail"></div>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+
+    let selectedUid = null;
+    let pendingChoice = null; // { uid, idx, oldAffix, newAffix }
+
+    const closeModal = () => {
+      pendingChoice = null;
+      window.removeEventListener("keydown", onKey);
+      modal.remove();
+    };
+    const onKey = (e) => {
+      if (e.key === "Escape") closeModal();
+    };
+    window.addEventListener("keydown", onKey);
+    modal.querySelector("#ro-ench-close").onclick = closeModal;
+    modal.onclick = (e) => {
+      if (e.target === modal) closeModal();
+    };
+
+    const calcCost = (item, isSkill) => {
+      const tier = Math.max(1, Math.min(3, ctx.tierOf(item) || 1));
+      const base = (isSkill ? BASE_SKILL_COST[tier] : BASE_SLOT_COST[tier]) || 100;
+      const cnt = Math.max(0, Number(item.enchantCount) || 0);
+      const mult = Math.min(3, 1 + cnt * 0.25);
+      return Math.round(base * mult);
+    };
+
+    const getEligible = (acc) => {
+      const equippedSet = new Set(Object.values(ctx.char?.equipped || {}).filter(Boolean));
+      return (acc.inventory || [])
+        .filter((it) => {
+          if (!it || (it.quality ?? 0) < 4 || !Array.isArray(it.affixes)) return false;
+          return it.affixes.some((a) => a && (a.stat === "skill" || a.stat === "basic"));
+        })
+        .sort((a, b) => {
+          const ae = equippedSet.has(a.uid) ? 0 : 1;
+          const be = equippedSet.has(b.uid) ? 0 : 1;
+          if (ae !== be) return ae - be;
+          return (ctx.tierOf(b) || 1) - (ctx.tierOf(a) || 1);
+        });
+    };
+
+    const render = () => {
+      const acc = ctx.getAccount();
+      const kafra = Math.max(0, Math.round(acc.kafra || 0));
+      modal.querySelector("#ro-ench-kafra").innerHTML = `卡普拉點數：<b>${kafra.toLocaleString()}</b>`;
+
+      const list = getEligible(acc);
+      const listEl = modal.querySelector("#ro-ench-list");
+      const detailEl = modal.querySelector("#ro-ench-detail");
+      const equippedSet = new Set(Object.values(ctx.char?.equipped || {}).filter(Boolean));
+
+      if (!list.length) {
+        listEl.innerHTML = `<div style="color:#9aa8c7;font-size:13px;padding:10px;">背包中沒有可重鑄的裝備（需為傳說以上且帶有技能／普攻詞條）。</div>`;
+        detailEl.innerHTML = `<div style="color:#9aa8c7;font-size:13px;">請先取得傳說（Legendary）或 Relic 裝備後再來重鑄。</div>`;
+        return;
+      }
+
+      if (!selectedUid || !list.some((it) => it.uid === selectedUid)) {
+        selectedUid = list[0].uid;
+      }
+
+      listEl.innerHTML = "";
+      for (const it of list) {
+        const tier = ctx.tierOf(it) || 1;
+        const q = Math.max(0, Math.min(5, it.quality ?? 4));
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "ro-ench-item" + (it.uid === selectedUid ? " active" : "");
+        btn.innerHTML = `
+          <span class="nm" style="color:${QUALITY_COLORS[q]}">${ctx.itemName(it)}</span>
+          <span class="meta">
+            <span>T${tier} · ${QUALITY_NAMES[q]}</span>
+            ${equippedSet.has(it.uid) ? `<span class="ro-ench-tag">裝備中</span>` : ""}
+            ${it.enchantCount ? `<span>已洗 ${it.enchantCount} 次</span>` : ""}
+          </span>
+        `;
+        btn.onclick = () => {
+          if (pendingChoice && !confirm("目前有尚未選擇的新詞條，切換裝備將保留原詞條，確定嗎？")) return;
+          pendingChoice = null;
+          selectedUid = it.uid;
+          render();
+        };
+        listEl.appendChild(btn);
+      }
+
+      const item = list.find((it) => it.uid === selectedUid);
+      if (!item) return;
+
+      const tier = ctx.tierOf(item) || 1;
+      const rMult = ctx.refineMult(item.refine || 0);
+      const skillIdx = item.affixes.findIndex((a) => a && (a.stat === "skill" || a.stat === "basic"));
+      const lockedSlot = Number.isInteger(item.enchantSlot) ? item.enchantSlot : null;
+      const slotCost = calcCost(item, false);
+      const skillCost = calcCost(item, true);
+
+      let html = `
+        <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid rgba(255,255,255,0.08);padding-bottom:8px;">
+          <div>
+            <div style="font-size:15px;font-weight:800;color:${QUALITY_COLORS[item.quality ?? 4]}">${ctx.itemName(item)}</div>
+            <div style="font-size:12px;color:#9aa8c7;margin-top:2px;">
+              Tier ${tier} · 已重鑄 ${item.enchantCount || 0} 次（費用遞增上限 3 倍）
+            </div>
+          </div>
+        </div>
+        <div style="font-size:12px;color:#aab7d4;">
+          規則：前 1～4 條僅可擇 <b>1 格</b> 重洗（選定後鎖定該格）；第 5 條技能／普攻詞條可獨立重洗。
+        </div>
+      `;
+
+      item.affixes.forEach((aff, idx) => {
+        const isSkill = idx === skillIdx;
+        const text = core.formatAffix(aff, rMult) || `${aff.stat} +${aff.value}`;
+        if (isSkill) {
+          const disabled = !!pendingChoice || kafra < skillCost;
+          html += `
+            <div class="ro-ench-row skill">
+              <div><b>[技能]</b> ${text}</div>
+              <button class="ro-ench-btn" data-act="reroll" data-idx="${idx}" ${disabled ? "disabled" : ""}>
+                重洗技能 (${skillCost} 點)
+              </button>
+            </div>
+          `;
+        } else {
+          const isOtherLocked = lockedSlot !== null && lockedSlot !== idx;
+          const disabled = !!pendingChoice || isOtherLocked || kafra < slotCost;
+          const label = isOtherLocked
+            ? "已鎖定"
+            : lockedSlot === idx
+              ? `重洗此格 (${slotCost} 點)`
+              : `選定並重洗 (${slotCost} 點)`;
+          html += `
+            <div class="ro-ench-row ${isOtherLocked ? "locked" : ""}">
+              <div><b>[詞條 ${idx + 1}]</b> ${lockedSlot === idx ? "🔧 " : ""}${text}</div>
+              <button class="ro-ench-btn" data-act="reroll" data-idx="${idx}" ${disabled ? "disabled" : ""}>
+                ${label}
+              </button>
+            </div>
+          `;
+        }
+      });
+
+      if (pendingChoice && pendingChoice.uid === item.uid) {
+        const oldTxt = core.formatAffix(pendingChoice.oldAffix, rMult);
+        const newTxt = core.formatAffix(pendingChoice.newAffix, rMult);
+        html += `
+          <div id="ro-ench-cmp">
+            <div style="font-size:13px;font-weight:800;color:#ffe39b;">請選擇要保留原本詞條或套用新詞條：</div>
+            <div class="ro-ench-cmp-grid">
+              <div class="ro-ench-cmp-box">
+                <small>原詞條</small>
+                <div>${oldTxt}</div>
+              </div>
+              <div class="ro-ench-cmp-box" style="border-color:rgba(91,227,123,0.45);">
+                <small style="color:#7df298;">新洗出詞條</small>
+                <div style="color:#b8ffcc;font-weight:700;">${newTxt}</div>
+              </div>
+            </div>
+            <div style="display:flex;gap:10px;justify-content:flex-end;">
+              <button class="ro-ench-btn keep" id="ro-ench-keep" type="button">保留原詞條</button>
+              <button class="ro-ench-btn apply" id="ro-ench-apply" type="button">套用新詞條</button>
+            </div>
+          </div>
+        `;
+      }
+
+      detailEl.innerHTML = html;
+
+      detailEl.querySelectorAll("[data-act='reroll']").forEach((btn) => {
+        btn.onclick = () => {
+          const idx = Number(btn.dataset.idx);
+          const isSkill = idx === skillIdx;
+          const cost = calcCost(item, isSkill);
+          const curAcc = ctx.getAccount();
+          const curItem = (curAcc.inventory || []).find((x) => x.uid === item.uid);
+          if (!curItem || (curAcc.kafra || 0) < cost) return;
+
+          const newAffix = isSkill
+            ? core.rerollSkill(curItem.itemId, tier, ctx.char?.job)
+            : core.rerollSlot(curItem.itemId, tier, curItem.affixes, idx);
+
+          curAcc.kafra -= cost;
+          curItem.enchantCount = (curItem.enchantCount || 0) + 1;
+          if (!isSkill && !Number.isInteger(curItem.enchantSlot)) {
+            curItem.enchantSlot = idx;
+          }
+          ctx.save(curAcc);
+
+          pendingChoice = {
+            uid: curItem.uid,
+            idx,
+            oldAffix: { ...curItem.affixes[idx] },
+            newAffix,
+          };
+          render();
+        };
+      });
+
+      const keepBtn = detailEl.querySelector("#ro-ench-keep");
+      if (keepBtn) {
+        keepBtn.onclick = () => {
+          pendingChoice = null;
+          render();
+        };
+      }
+      const applyBtn = detailEl.querySelector("#ro-ench-apply");
+      if (applyBtn) {
+        applyBtn.onclick = () => {
+          if (!pendingChoice) return;
+          const curAcc = ctx.getAccount();
+          const curItem = (curAcc.inventory || []).find((x) => x.uid === pendingChoice.uid);
+          if (curItem && Array.isArray(curItem.affixes)) {
+            curItem.affixes[pendingChoice.idx] = pendingChoice.newAffix;
+            ctx.save(curAcc);
+            ctx.refresh?.();
+          }
+          pendingChoice = null;
+          render();
+        };
+      }
+    };
+
+    render();
+  }
 
   function collectGameSaves() {
     const data = {};
