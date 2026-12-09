@@ -1762,7 +1762,7 @@
         </div>
 
         <div class="ro-tb-sec">
-          <h4><span>📜 版本更新內容</span><span id="ro-tb-news-ver" style="color:#ffe39a;">v1.22</span></h4>
+          <h4><span>📜 版本更新內容</span><span id="ro-tb-news-ver" style="color:#ffe39a;">v1.23</span></h4>
           <div class="ro-tb-grid" id="ro-tb-news-tabs" style="margin-bottom:8px;"></div>
           <div id="ro-tb-news-body" style="background:rgba(12,15,24,0.72);color:#f3efe6;border:1px solid rgba(255,255,255,0.12);border-radius:8px;padding:8px 10px;font-size:11.5px;line-height:1.55;max-height:170px;overflow-y:auto;"></div>
         </div>
@@ -1776,6 +1776,13 @@
     document.body.appendChild(modal);
 
     const TOOLBOX_CHANGELOG = [
+      {
+        ver: "v1.23",
+        date: "2026-12-09",
+        items: [
+          ["修正", "iOS 主畫面模式改為實心純黑狀態列並移除衝突的全螢幕覆蓋設定，同時加入螢幕旋轉後自動校正尺寸與捲動位置，徹底消除頂部霧化與橫轉直點擊偏移（請刪除舊主畫面捷徑並重新加入一次）。", "Switched iOS Home Screen mode to solid black status bar, removed conflicting cover-fit, and added orientation resize/scroll correction to eliminate top blur and touch offset (re-add Home Screen shortcut after updating).", "iOSホーム画面起動時のステータスバーを純黒のソリッド表示に変更し、回転後のリサイズ補正を追加して上部ぼかしとタップ座標ズレを解消しました（更新後にショートカットを再追加してください）。"],
+        ],
+      },
       {
         ver: "v1.22",
         date: "2026-12-09",
@@ -2855,6 +2862,24 @@
     refreshCloudUI();
     refreshUI();
   }
+
+  // Fix iOS PWA viewport/hit-test offset after landscape -> portrait rotation
+  let rotTimer1 = null;
+  let rotTimer2 = null;
+  window.addEventListener("orientationchange", () => {
+    clearTimeout(rotTimer1);
+    clearTimeout(rotTimer2);
+    const fix = () => {
+      try {
+        window.scrollTo(0, 0);
+        document.documentElement.scrollTop = 0;
+        document.body.scrollTop = 0;
+        window.dispatchEvent(new Event("resize"));
+      } catch {}
+    };
+    rotTimer1 = setTimeout(fix, 120);
+    rotTimer2 = setTimeout(fix, 360);
+  });
 
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", mountUI);
