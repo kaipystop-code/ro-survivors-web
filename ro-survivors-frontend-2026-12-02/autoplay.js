@@ -397,7 +397,12 @@
 
         if (targetIdx < 0) break;
         const victim = choices[targetIdx];
-        const rep = game.banishCard(victim, choices);
+        let rep = null;
+        try {
+          rep = game.banishCard(victim, choices);
+        } catch {
+          break;
+        }
         if (rep) {
           choices[targetIdx] = rep;
         } else {
@@ -439,7 +444,12 @@
           }
         }
         if (bestCoreIdx < 0) break;
-        const rep = game.rerollCard(choices[bestCoreIdx]);
+        let rep = null;
+        try {
+          rep = game.rerollCard(choices[bestCoreIdx]);
+        } catch {
+          break;
+        }
         if (!rep) break;
         choices[bestCoreIdx] = rep;
       }
@@ -612,7 +622,12 @@
         typeof game?.rerollChestCard === "function" &&
         (game?.perksLeft?.reroll_card || 0) > reserve
       ) {
-        const rep = game.rerollChestCard(choices[emptyTargetIdx]);
+        let rep = null;
+        try {
+          rep = game.rerollChestCard(choices[emptyTargetIdx]);
+        } catch {
+          break;
+        }
         singleUsed++;
         if (rep) {
           choices[emptyTargetIdx] = rep;
@@ -626,11 +641,23 @@
         typeof game?.rerollChest === "function" &&
         (game?.perksLeft?.reroll || 0) > 0
       ) {
-        const nextHand = game.rerollChest(choices);
+        let nextHand = null;
+        try {
+          nextHand = game.rerollChest(choices);
+        } catch {
+          break;
+        }
         allUsed++;
         if (Array.isArray(nextHand) && nextHand.length > 0) {
-          choices.splice(0, choices.length, ...nextHand);
-          continue;
+          const valid = nextHand.filter((c) => {
+            if (!c) return false;
+            const eq = equippedSlots?.get?.(c.slot);
+            return !eq || eq.item === c.item;
+          });
+          if (valid.length > 0) {
+            choices.splice(0, choices.length, ...valid);
+            continue;
+          }
         }
       }
       break;
