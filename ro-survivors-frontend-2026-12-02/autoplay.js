@@ -44,8 +44,12 @@
     const s = raw && typeof raw === "object" ? raw : {};
     const priority = Array.isArray(s.priority) ? [...new Set(s.priority.filter((x) => typeof x === "string" && x))] : [];
     const priSet = new Set(priority);
+    const selected = Array.isArray(s.selected)
+      ? [...new Set(s.selected.filter((x) => typeof x === "string" && x && !priSet.has(x)))]
+      : [];
+    const selSet = new Set(selected);
     const avoid = Array.isArray(s.avoid)
-      ? [...new Set(s.avoid.filter((x) => typeof x === "string" && x && !priSet.has(x)))]
+      ? [...new Set(s.avoid.filter((x) => typeof x === "string" && x && !priSet.has(x) && !selSet.has(x)))]
       : [];
     const aspects = Array.isArray(s.aspects)
       ? [...new Set(s.aspects.filter((x) => VALID_ASPECTS.has(x)))]
@@ -53,50 +57,84 @@
     const mustAspects = Array.isArray(s.mustAspects)
       ? [...new Set(s.mustAspects.filter((x) => VALID_ASPECTS.has(x)))]
       : [];
-    const chestTargets = {};
-    if (s.chestTargets && typeof s.chestTargets === "object") {
-      for (const [slotId, itemId] of Object.entries(s.chestTargets)) {
-        if (typeof slotId === "string" && slotId && typeof itemId === "string" && itemId) {
-          chestTargets[slotId] = itemId;
-        }
-      }
-    }
     const clampInt = (v, def, min, max) => {
       const n = Number(v);
       return Number.isFinite(n) ? Math.max(min, Math.min(max, Math.round(n))) : def;
     };
+    const chestTargets = {};
+    if (s.chestTargets && typeof s.chestTargets === "object") {
+      for (const [slotId, itemId] of Object.entries(s.chestTargets)) {
+        if (typeof slotId === "string" && slotId && slotId !== "skill" && typeof itemId === "string" && itemId) {
+          chestTargets[slotId] = itemId;
+        }
+      }
+    }
+    const chestPriority = {};
+    if (s.chestPriority && typeof s.chestPriority === "object") {
+      for (const [slotId, pri] of Object.entries(s.chestPriority)) {
+        if (typeof slotId === "string" && slotId && slotId !== "skill") {
+          chestPriority[slotId] = clampInt(pri, 1, 1, 5);
+        }
+      }
+    }
+    const validBanStats = new Set(["", "pickup", "discovery", "crit", "haste"]);
+    const chestBanishSlots = {};
+    if (s.chestBanishSlots && typeof s.chestBanishSlots === "object") {
+      for (const [slotId, rule] of Object.entries(s.chestBanishSlots)) {
+        if (typeof slotId === "string" && slotId && slotId !== "skill" && rule && typeof rule === "object" && rule.enabled) {
+          const st = validBanStats.has(rule.stat) ? rule.stat : "";
+          const defVal = st === "pickup" ? 20 : st === "discovery" ? 300 : st === "crit" ? 50 : st === "haste" ? 40 : 0;
+          chestBanishSlots[slotId] = {
+            enabled: true,
+            stat: st,
+            val: clampInt(rule.val, defVal, 0, 9999),
+          };
+        }
+      }
+    }
     return {
+      selected,
       priority,
       avoid,
       aspects,
       mustAspects,
       skillOverRarity: Boolean(s.skillOverRarity),
       autoBanishBasic: Boolean(s.autoBanishBasic),
-      lockCoreBanish: Boolean(s.lockCoreBanish),
       coreSingleReroll: Boolean(s.coreSingleReroll),
       rerollReserve: clampInt(s.rerollReserve, 0, 0, 5),
       deitySkill: typeof s.deitySkill === "string" ? s.deitySkill : "",
       chestTargets,
+      chestPriority,
+      chestBanishSlots,
       chestFocus: Boolean(s.chestFocus),
       chestMaxSingleReroll: clampInt(s.chestMaxSingleReroll, 2, 0, 5),
       chestMaxAllReroll: clampInt(s.chestMaxAllReroll, 1, 0, 3),
     };
   }
 
+  function countScriptBans(sc) {
+    if (!sc) return { skill: 0, chest: 0, total: 0 };
+    const skill = (sc.avoid?.length || 0) + (sc.autoBanishBasic ? 1 : 0);
+    const chest = Object.values(sc.chestBanishSlots || {}).filter((r) => r && r.enabled).length;
+    return { skill, chest, total: skill + chest };
+  }
+
   function hasScriptConfig(sc) {
     if (!sc) return false;
     return Boolean(
-      sc.priority?.length ||
+      sc.selected?.length ||
+        sc.priority?.length ||
         sc.avoid?.length ||
         sc.aspects?.length ||
         sc.mustAspects?.length ||
         sc.skillOverRarity ||
         sc.autoBanishBasic ||
-        sc.lockCoreBanish ||
         sc.coreSingleReroll ||
         (sc.rerollReserve || 0) > 0 ||
         sc.deitySkill ||
         Object.keys(sc.chestTargets || {}).length > 0 ||
+        Object.keys(sc.chestBanishSlots || {}).length > 0 ||
+        Object.values(sc.chestPriority || {}).some((v) => v !== 1) ||
         sc.chestFocus
     );
   }
@@ -356,15 +394,17 @@
 
     const strat = state.pickStrategy === "vanilla" ? "balanced" : state.pickStrategy;
     const hpRatio = game?.stats?.maxHp ? (Number(game.hp) || 0) / Number(game.stats.maxHp) : 1;
-    if (!game._apTempFillers) game._apTempFillers = new Set();
 
     const priSet = new Set(script.priority);
+    const selSet = new Set(script.selected);
+    const designatedSet = new Set([...script.priority, ...script.selected]);
+    const avoidSet = new Set(script.avoid);
     const maxSkills = Number(game?.maxSkills) || 4;
     const curSlots = Array.isArray(game?.slots) ? game.slots : [];
     const slotsFull = curSlots.length >= maxSkills;
 
-    // 1. Skill deck lock & auto-banish (basic attack + non-core skills)
-    if (typeof game?.banishCard === "function" && (game?.perksLeft?.banish || 0) > 0) {
+    // 1. Banish ONLY starts after skill slots are full (4 slots full)
+    if (slotsFull && typeof game?.banishCard === "function" && (game?.perksLeft?.banish || 0) > 0) {
       let banishGuard = 0;
       while ((game.perksLeft?.banish || 0) > 0 && banishGuard < 4 && choices.length > 0) {
         banishGuard++;
@@ -375,31 +415,13 @@
           if (!c || c.id === "potion") continue;
           const isBasic = isBasicSkillId(game, c.id);
 
-          // Auto-banish basic attack (unless explicitly put in core priority)
-          if (script.autoBanishBasic && isBasic && !priSet.has(c.id)) {
+          if (script.autoBanishBasic && isBasic) {
             targetIdx = i;
             break;
           }
-
-          // Banish avoided skills when lockCoreBanish is enabled (even if no core priority set)
-          if (script.lockCoreBanish && script.avoid.includes(c.id)) {
+          if (avoidSet.has(c.id)) {
             targetIdx = i;
             break;
-          }
-
-          // Lock core skills: banish non-core / temp filler skills
-          if (script.lockCoreBanish && priSet.size > 0 && !priSet.has(c.id) && !isBasic) {
-            if (game._apTempFillers.has(c.id)) {
-              targetIdx = i;
-              break;
-            }
-            const kind = bridge?.skillKind?.(c.id) || (c.upgrade ? "weapon" : "passive");
-            // Keep non-core new active skill only when slots are still empty AND no core active skill is offered
-            const hasCoreNew = choices.some((x) => x && x.isNew && priSet.has(x.id));
-            if (slotsFull || kind !== "weapon" || !c.isNew || hasCoreNew) {
-              targetIdx = i;
-              break;
-            }
           }
         }
 
@@ -424,13 +446,41 @@
       }
     }
 
-    // 2. Core skill single reroll when core skill appears without mustAspects
+    // 2. Deck reroll when all 3 cards have NO designated skill (selected or priority)
+    if (
+      designatedSet.size > 0 &&
+      typeof game?.rerollDeck === "function" &&
+      (game?.perksLeft?.reroll || 0) > 0
+    ) {
+      let deckGuard = 0;
+      while (
+        (game.perksLeft?.reroll || 0) > 0 &&
+        deckGuard < 2 &&
+        !choices.some((c) => c && designatedSet.has(c.id))
+      ) {
+        deckGuard++;
+        let nextHand = null;
+        try {
+          nextHand = game.rerollDeck(choices);
+        } catch {
+          break;
+        }
+        if (Array.isArray(nextHand) && nextHand.length > 0) {
+          session.rerolled++;
+          choices.splice(0, choices.length, ...nextHand);
+        } else {
+          break;
+        }
+      }
+    }
+
+    // 3. Core/designated skill single reroll when missing mustAspects
     const mustSet = new Set(script.mustAspects);
     const hitsMust = (c) => mustSet.size > 0 && getUpgradeAspectList(c?.upgrade).some((a) => mustSet.has(a));
     if (
       script.coreSingleReroll &&
       mustSet.size > 0 &&
-      priSet.size > 0 &&
+      designatedSet.size > 0 &&
       typeof game?.rerollCard === "function" &&
       (game?.perksLeft?.reroll_card || 0) > (script.rerollReserve || 0)
     ) {
@@ -438,17 +488,19 @@
       while (
         (game.perksLeft?.reroll_card || 0) > (script.rerollReserve || 0) &&
         rerollGuard < 2 &&
-        !choices.some((c) => priSet.has(c?.id) && hitsMust(c))
+        !choices.some((c) => designatedSet.has(c?.id) && hitsMust(c))
       ) {
         rerollGuard++;
         let bestCoreIdx = -1;
-        let bestPri = Infinity;
+        let bestRank = Infinity;
         for (let i = 0; i < choices.length; i++) {
           const c = choices[i];
-          if (!c || !c.upgrade || !priSet.has(c.id)) continue;
+          if (!c || !c.upgrade || !designatedSet.has(c.id)) continue;
           const pIdx = script.priority.indexOf(c.id);
-          if (pIdx >= 0 && pIdx < bestPri) {
-            bestPri = pIdx;
+          const sIdx = script.selected.indexOf(c.id);
+          const order = pIdx >= 0 ? pIdx : 100 + Math.max(0, sIdx);
+          if (order < bestRank) {
+            bestRank = order;
             bestCoreIdx = i;
           }
         }
@@ -465,38 +517,39 @@
       }
     }
 
-    // 3. Score & pick best card with strict priority hierarchy
+    // 4. Score & pick best card (priority ★ > selected 📌 > unmarked unused)
     let best = choices[0];
     let bestScore = -Infinity;
 
     for (const c of choices) {
       let sc = 0;
 
-      // In-game Focus
       if (game?.focused?.has?.(c.id)) sc += 100000;
-
-      // Avoided skills
-      if (script.avoid.includes(c.id)) sc -= 20000;
+      if (avoidSet.has(c.id)) sc -= 40000;
 
       const priIdx = script.priority.indexOf(c.id);
+      const selIdx = script.selected.indexOf(c.id);
+      const isDes = priIdx >= 0 || selIdx >= 0;
       const isMust = hitsMust(c);
       const rarity = Number(c.rarity) || 0;
 
-      // Strict Layer 1: Must-have aspects (ignore rarity; tie-break by core skill order -> rarity)
+      // Unmarked skills are treated as unused when designated skills are configured
+      if (designatedSet.size > 0 && c.id !== "potion" && !isDes && !avoidSet.has(c.id)) {
+        sc -= 20000;
+      }
+
       if (isMust) {
         sc += 50000;
-        if (priIdx >= 0) sc += 2000 - priIdx * 120;
+        if (priIdx >= 0) sc += 3000 - priIdx * 120;
+        else if (selIdx >= 0) sc += 1500 - selIdx * 50;
         sc += rarity * 20;
       } else {
-        // Strict Layer 2: Skill priority over rarity (optional) vs normal priority
         if (priIdx >= 0) {
-          if (script.skillOverRarity) {
-            sc += 8000 - priIdx * 300;
-            if (c.isNew) sc += 400;
-          } else {
-            sc += 1400 - priIdx * 65;
-            if (c.isNew) sc += 180;
-          }
+          sc += script.skillOverRarity ? (12000 - priIdx * 350) : (3500 - priIdx * 120);
+          if (c.isNew) sc += 400;
+        } else if (selIdx >= 0) {
+          sc += script.skillOverRarity ? (6000 - selIdx * 150) : (2000 - selIdx * 60);
+          if (c.isNew) sc += 250;
         }
 
         if (c.id === "potion") {
@@ -504,19 +557,12 @@
           sc += hpRatio < healThresh ? 950 : -450;
         } else {
           sc += rarity * 95;
-
           const kind = bridge?.skillKind?.(c.id) || (c.upgrade ? "weapon" : "passive");
           if (c.upgrade) {
             sc += scoreUpgradeAspects(c.upgrade, script.aspects, strat);
           } else if (c.isNew) {
-            // If lockCoreBanish & slots not full & non-core active skill, pick as temp filler to unlock banish later
-            if (script.lockCoreBanish && !slotsFull && kind === "weapon" && priIdx < 0 && !script.avoid.includes(c.id)) {
-              sc += 650;
-            } else if (kind === "weapon") {
-              sc += strat === "dps" ? 130 : strat === "survive" ? 75 : 100;
-            } else {
-              sc += strat === "survive" ? 120 : 60;
-            }
+            if (kind === "weapon") sc += strat === "dps" ? 130 : strat === "survive" ? 75 : 100;
+            else sc += strat === "survive" ? 120 : 60;
           } else {
             const idLow = String(c.id || "").toLowerCase();
             const isDefPassive = /hp|vit|def|armor|flee|regen|heal|lifesteal|leech|guard|angelus|kyrie|energy_coat|endure|shield/.test(idLow);
@@ -537,19 +583,6 @@
       }
     }
 
-    // Track temporary filler active skill for later auto-banish
-    if (
-      best &&
-      best.isNew &&
-      script.lockCoreBanish &&
-      priSet.size > 0 &&
-      !priSet.has(best.id) &&
-      best.id !== "potion" &&
-      (bridge?.skillKind?.(best.id) || (best.upgrade ? "weapon" : "passive")) === "weapon"
-    ) {
-      game._apTempFillers.add(best.id);
-    }
-
     return best;
   }
 
@@ -563,9 +596,12 @@
       return script.deitySkill;
     }
 
-    // 1. Prefer highest priority in class script
+    // 1. Prefer highest priority (★) then selected (📌) in class script
     for (const pid of script.priority) {
       if (candidates.includes(pid)) return pid;
+    }
+    for (const sid of script.selected || []) {
+      if (candidates.includes(sid)) return sid;
     }
     // 2. Skip avoided skills if possible
     const allowed = candidates.filter((id) => !script.avoid.includes(id));
@@ -588,12 +624,34 @@
     return pool[0];
   }
 
+  function isChestBanConditionMet(game, rule) {
+    if (!rule || !rule.enabled) return false;
+    if (!rule.stat) return true; // No stat threshold = banish immediately on refine (after 1st pick)
+    const st = game?.stats || {};
+    let cur = 0;
+    if (rule.stat === "pickup") {
+      const buf = typeof game?.buffValue === "function" ? (Number(game.buffValue("pickup")) || 0) : 0;
+      cur = Math.round(((Number(st.pickupRadius) || 0) + buf) / 32);
+    } else if (rule.stat === "discovery") {
+      cur = Math.round((Number(st.discovery) || 0) * 100);
+    } else if (rule.stat === "crit") {
+      cur = Math.round((Number(st.critChance) || 0) * 100);
+    } else if (rule.stat === "haste") {
+      cur = Math.round(Number(st.haste) || 0);
+    }
+    return cur >= (Number(rule.val) || 0);
+  }
+
   function pickChestCard(game, choices) {
     if (!state.enabled || !Array.isArray(choices) || choices.length === 0) return null;
     const classId = game?.classDef?.id || "";
     const script = getClassScript(classId);
-    const hasChestTargets = Object.keys(script.chestTargets || {}).length > 0;
-    if (state.pickStrategy === "vanilla" && !hasChestTargets && !script.chestFocus) return null;
+    const hasChestCfg =
+      Object.keys(script.chestTargets || {}).length > 0 ||
+      Object.keys(script.chestBanishSlots || {}).length > 0 ||
+      Object.values(script.chestPriority || {}).some((v) => v !== 1) ||
+      script.chestFocus;
+    if (state.pickStrategy === "vanilla" && !hasChestCfg) return null;
 
     const equippedSlots = game?.runItems?.slots;
     const isEquippedMatch = (c) => {
@@ -606,7 +664,44 @@
       const tgt = script.chestTargets?.[c.slot];
       return Boolean(tgt && c.item === tgt);
     };
-    const isDirectHit = (c) => isTargetMatch(c) || isEquippedMatch(c);
+    const shouldBanAfterPick = (c) => {
+      if (!c || !isEquippedMatch(c)) return false;
+      const rule = script.chestBanishSlots?.[c.slot];
+      return isChestBanConditionMet(game, rule);
+    };
+
+    // 0. Banish-after-pick: if already equipped and stat threshold is met, banish refine card & replace
+    if (typeof game?.banishChestCard === "function" && (game?.perksLeft?.banish || 0) > 0) {
+      let banGuard = 0;
+      while ((game.perksLeft?.banish || 0) > 0 && banGuard < 3 && choices.length > 0) {
+        banGuard++;
+        const banIdx = choices.findIndex((c) => shouldBanAfterPick(c));
+        if (banIdx < 0) break;
+        let rep = null;
+        try {
+          rep = game.banishChestCard(choices[banIdx], choices);
+        } catch {
+          break;
+        }
+        session.banished++;
+        if (rep) {
+          const eq = equippedSlots?.get?.(rep.slot);
+          if (!eq || eq.item === rep.item) {
+            choices[banIdx] = rep;
+          } else if (choices.length > 1) {
+            choices.splice(banIdx, 1);
+          } else {
+            break;
+          }
+        } else if (choices.length > 1) {
+          choices.splice(banIdx, 1);
+        } else {
+          break;
+        }
+      }
+    }
+
+    const isDirectHit = (c) => !shouldBanAfterPick(c) && (isTargetMatch(c) || isEquippedMatch(c));
 
     const findTargetEmptyIdx = () =>
       choices.findIndex((c) => {
@@ -623,15 +718,16 @@
     const maxAll = Math.max(0, Number(script.chestMaxAllReroll) || 0);
     const reserve = Math.max(0, Number(script.rerollReserve) || 0);
 
-    // Chest decision loop: (1) hit/refine -> take, (2) targeted empty slot -> single reroll, (3) all reroll
+    // Chest decision loop: (1) hit/refine -> take, (2) targeted empty slot -> single reroll, (3) all reroll if single unavailable/exhausted
     while (!choices.some(isDirectHit)) {
       const emptyTargetIdx = findTargetEmptyIdx();
-      if (
+      const canSingle =
         emptyTargetIdx >= 0 &&
         singleUsed < maxSingle &&
         typeof game?.rerollChestCard === "function" &&
-        (game?.perksLeft?.reroll_card || 0) > reserve
-      ) {
+        (game?.perksLeft?.reroll_card || 0) > reserve;
+
+      if (canSingle) {
         let rep = null;
         try {
           rep = game.rerollChestCard(choices[emptyTargetIdx]);
@@ -647,7 +743,6 @@
       }
 
       if (
-        emptyTargetIdx < 0 &&
         allUsed < maxAll &&
         typeof game?.rerollChest === "function" &&
         (game?.perksLeft?.reroll || 0) > 0
@@ -675,16 +770,21 @@
       break;
     }
 
-    // Score final chest choices (avoid occupying targeted empty slots with wrong items)
+    // Score final chest choices: 1-5 slot priority + target/refine + skip if threshold met & cannot banish
     let best = choices[0];
     let bestScore = -Infinity;
     for (const c of choices) {
       let sc = 0;
       const tgt = script.chestTargets?.[c.slot];
       const eq = equippedSlots?.get?.(c.slot);
+      const pri = Number(script.chestPriority?.[c.slot]) || 1;
+      const skipBan = shouldBanAfterPick(c);
+
+      if (skipBan) sc -= 30000; // Cannot banish (perksLeft.banish == 0): avoid picking
       if (game?.focusedItems?.has?.(c.item)) sc += 50000;
-      if (isTargetMatch(c)) sc += 25000;
-      if (isEquippedMatch(c)) sc += 15000 + Math.min(500, (Number(c.refine) || 0) * 60);
+      sc += (6 - Math.max(1, Math.min(5, pri))) * 4000; // 1 = +20000 ... 5 = +4000; all-1 ties fall through to quality
+      if (!skipBan && isTargetMatch(c)) sc += 25000;
+      if (!skipBan && isEquippedMatch(c)) sc += 12000 + Math.min(500, (Number(c.refine) || 0) * 60);
       if (tgt && !eq && c.item !== tgt) sc -= 8000; // Do not lock targeted empty slot with wrong item
       if (!tgt && !eq) sc += 600; // Safe untargeted empty slot fallback
       sc += (Number(c.quality) || 0) * 220;
@@ -1380,28 +1480,46 @@
 
     const activeCls = classes.find((c) => c.classId === selectedClassId) || classes[0];
     const script = getClassScript(activeCls.classId);
+    const perksCap = (bridge?.getPerksCap ? bridge.getPerksCap() : null) || lastGameRef?.perksMax || null;
+    const maxBan = perksCap ? Math.max(0, Number(perksCap.banish) || 0) : null;
+    const banCounts = countScriptBans(script);
+    const canAddBan = () => maxBan === null || countScriptBans(getClassScript(activeCls.classId)).total < maxBan;
+    const warnBanFull = () => {
+      const msg = tl(`已達 Ban 上限（${maxBan}），請先取消其他技能或寶箱的放逐`, `Ban cap reached (${maxBan}); remove another ban first`, `追放上限（${maxBan}）に達しています`);
+      showToast(msg);
+      if (scriptMsgEl) { scriptMsgEl.textContent = msg; scriptMsgEl.className = "ro-ap-msg err"; }
+    };
 
     skillChipsEl.innerHTML = "";
     for (const sk of activeCls.skills || []) {
+      const selIdx = script.selected.indexOf(sk.id);
       const priIdx = script.priority.indexOf(sk.id);
       const isAvoid = script.avoid.includes(sk.id);
       const chip = document.createElement("button");
       chip.type = "button";
-      chip.className = `ro-ap-chip${priIdx >= 0 ? " pri" : isAvoid ? " avoid" : ""}`;
-      const prefix = priIdx >= 0 ? `★#${priIdx + 1} ` : isAvoid ? "🚫 " : "";
+      chip.className = `ro-ap-chip${priIdx >= 0 ? " pri" : selIdx >= 0 ? " sel" : isAvoid ? " avoid" : ""}`;
+      const prefix = priIdx >= 0 ? `★#${priIdx + 1} ` : selIdx >= 0 ? "📌 " : isAvoid ? "🚫 " : "";
       const basicTag = sk.isBasic ? ` [${tl("普", "B", "通")}]` : "";
       chip.textContent = `${prefix}${sk.name}${basicTag}`;
       chip.onclick = () => {
         const next = sanitizeScript(getClassScript(activeCls.classId));
+        const sIdx = next.selected.indexOf(sk.id);
         const pIdx = next.priority.indexOf(sk.id);
         const aIdx = next.avoid.indexOf(sk.id);
-        if (pIdx >= 0) {
+        if (sIdx >= 0) {
+          next.selected.splice(sIdx, 1);
+          next.priority.push(sk.id);
+        } else if (pIdx >= 0) {
           next.priority.splice(pIdx, 1);
-          next.avoid.push(sk.id);
+          if (canAddBan()) {
+            next.avoid.push(sk.id);
+          } else {
+            warnBanFull();
+          }
         } else if (aIdx >= 0) {
           next.avoid.splice(aIdx, 1);
         } else {
-          next.priority.push(sk.id);
+          next.selected.push(sk.id);
         }
         setClassScript(activeCls.classId, next);
         renderClassScriptEditor();
@@ -1464,6 +1582,13 @@
         box.appendChild(warn);
       }
 
+      // Shared Ban budget indicator
+      const banBar = document.createElement("div");
+      banBar.style.cssText = "background:rgba(223,123,108,0.12);border:1px solid rgba(223,123,108,0.35);border-radius:7px;padding:5px 8px;margin-bottom:8px;font-size:11.5px;color:#ffd2cb;";
+      const capStr = maxBan !== null ? `${maxBan}` : tl("未知", "?", "?");
+      banBar.innerHTML = `🚫 ${tl("Ban 名額分配", "Ban Budget", "追放枠")}：<b>${banCounts.total} / ${capStr}</b>（${tl("技能", "Skills", "スキル")} ${banCounts.skill} ＋ ${tl("寶箱", "Chest", "宝箱")} ${banCounts.chest}）· ${tl("放逐一律等 4 格滿才開始", "Banish starts at 4 slots full", "4枠満了後に追放開始")}`;
+      box.appendChild(banBar);
+
       // 1. Must-have aspects (ignore rarity)
       const mustLbl = document.createElement("div");
       mustLbl.className = "ro-ap-sub-lbl";
@@ -1497,7 +1622,7 @@
         const inp = document.createElement("input");
         inp.type = "checkbox";
         inp.checked = Boolean(checked);
-        inp.onchange = () => onChange(inp.checked);
+        inp.onchange = () => onChange(inp.checked, inp);
         const sp = document.createElement("span");
         sp.textContent = labelText;
         lb.appendChild(inp);
@@ -1512,17 +1637,19 @@
       );
       addChk(
         script.autoBanishBasic,
-        tl("自動放逐普攻（升級出現普攻時自動 Banish）", "Auto-banish basic attack", "通常攻撃を自動追放 (Banish)"),
-        (v) => updateScript((n) => { n.autoBanishBasic = v; }, false)
-      );
-      addChk(
-        script.lockCoreBanish,
-        tl("保留核心技（佔滿技能格後自動放逐非核心技）", "Lock core skills (auto-banish non-core)", "コアスキル固定（非コアを自動追放）"),
-        (v) => updateScript((n) => { n.lockCoreBanish = v; }, false)
+        tl("自動放逐普攻（滿 4 格後出現普攻時自動 Banish）", "Auto-banish basic attack (after 4 slots full)", "通常攻撃を自動追放（4枠満了後）"),
+        (v, inp) => {
+          if (v && !canAddBan()) {
+            inp.checked = false;
+            warnBanFull();
+            return;
+          }
+          updateScript((n) => { n.autoBanishBasic = v; });
+        }
       );
       addChk(
         script.coreSingleReroll,
-        tl("核心技未命中絕對詞條時自動單抽洗詞條", "Single-reroll core skills missing must-aspects", "必須OP外ならコア技を単発リロール"),
+        tl("指定／重點技未命中絕對詞條時自動單抽洗詞條", "Single-reroll designated skills missing must-aspects", "必須OP外なら指定技を単発リロール"),
         (v) => updateScript((n) => { n.coreSingleReroll = v; }, false)
       );
 
@@ -1543,8 +1670,8 @@
       resRow.appendChild(resBtns);
       box.appendChild(resRow);
 
-      // 3. Deity override
-      const activeWeapons = (activeCls.skills || []).filter((sk) => !sk.isBasic && sk.kind !== "passive");
+      // 3. Deity override (includes basic attack, defaults to Unspecified)
+      const deityCandidates = (activeCls.skills || []).filter((sk) => sk.kind !== "passive");
       const deityRow = document.createElement("div");
       deityRow.className = "ro-ap-adv-row";
       deityRow.innerHTML = `<span>${tl("神祇 (Deity) 指定：", "Deity skill:", "Deity指定：")}</span>`;
@@ -1552,12 +1679,12 @@
       deitySel.className = "ro-ap-sel";
       const optDef = document.createElement("option");
       optDef.value = "";
-      optDef.textContent = tl("跟隨順位 #1", "Follow Priority #1", "優先度 #1 に従う");
+      optDef.textContent = tl("（不指定）", "(Unspecified)", "（指定なし）");
       deitySel.appendChild(optDef);
-      for (const sk of activeWeapons) {
+      for (const sk of deityCandidates) {
         const opt = document.createElement("option");
         opt.value = sk.id;
-        opt.textContent = sk.name;
+        opt.textContent = sk.isBasic ? `${sk.name} [${tl("普", "B", "通")}]` : sk.name;
         deitySel.appendChild(opt);
       }
       deitySel.value = script.deitySkill || "";
@@ -1565,46 +1692,51 @@
       deityRow.appendChild(deitySel);
       box.appendChild(deityRow);
 
-      // 4. Chest 6-slot targets & reroll limits
+      // 4. Chest 5-slot targets (exclude skill/Deity), 1-5 priority, and stat-threshold banish-after-pick
       const schema = bridge?.getChestSchema ? bridge.getChestSchema() : { slots: [], items: [] };
-      const chestSlots = Array.isArray(schema?.slots) ? schema.slots : [];
+      const chestSlots = (Array.isArray(schema?.slots) ? schema.slots : []).filter((sl) => sl && sl.id !== "skill");
       const chestItems = Array.isArray(schema?.items) ? schema.items : [];
       if (chestSlots.length > 0) {
         const chLbl = document.createElement("div");
         chLbl.className = "ro-ap-sub-lbl";
         chLbl.style.marginTop = "8px";
-        chLbl.textContent = tl("寶箱 6 槽位指定道具（未裝備空槽優先單抽）：", "Chest 6-Slot Targets (single-reroll empty targeted slots):", "宝箱6枠の指定（空き指定枠を単発リロール）：");
+        chLbl.textContent = tl("寶箱 5 槽位設定（優序 1 最優先，同為 1 依品質）：", "Chest 5-Slot Config (Priority 1 highest; ties by quality):", "宝箱5枠設定（優先度1が最優先・同値は品質順）：");
         box.appendChild(chLbl);
 
-        const slotGrid = document.createElement("div");
-        slotGrid.className = "ro-ap-slot-grid";
+        const slotList = document.createElement("div");
+        slotList.className = "ro-ap-slot-list";
+        const statOpts = [
+          ["", tl("拿 1 次即 Ban", "Ban after 1st pick", "1回取得で追放")],
+          ["pickup", tl("拾取(m) ≥", "Pickup(m) ≥", "拾得(m) ≥")],
+          ["discovery", tl("尋寶(%) ≥", "Discovery(%) ≥", "トレハン(%) ≥")],
+          ["crit", tl("爆擊(%) ≥", "Crit(%) ≥", "クリ率(%) ≥")],
+          ["haste", tl("冷卻 ≥", "Haste ≥", "CT短縮 ≥")],
+        ];
+
         for (const sl of chestSlots) {
           const wrap = document.createElement("div");
-          wrap.className = "ro-ap-slot-item";
+          wrap.className = "ro-ap-slot-row";
+
+          const topLine = document.createElement("div");
+          topLine.className = "ro-ap-slot-top";
+
           const lb = document.createElement("span");
+          lb.style.cssText = "font-weight:700;color:#ffe39b;min-width:44px;";
           lb.textContent = sl.name || sl.id;
+
           const sel = document.createElement("select");
           sel.className = "ro-ap-sel";
+          sel.style.flex = "1";
           const optNone = document.createElement("option");
           optNone.value = "";
-          optNone.textContent = tl("（不指定）", "(Any)", "（指定なし）");
+          optNone.textContent = tl("（不指定）", "(Unspecified)", "（指定なし）");
           sel.appendChild(optNone);
-
-          if (sl.id === "skill") {
-            for (const sk of activeWeapons) {
-              const opt = document.createElement("option");
-              opt.value = sk.id;
-              opt.textContent = sk.name;
-              sel.appendChild(opt);
-            }
-          } else {
-            for (const it of chestItems) {
-              if (it.slot !== sl.id) continue;
-              const opt = document.createElement("option");
-              opt.value = it.id;
-              opt.textContent = it.name || it.id;
-              sel.appendChild(opt);
-            }
+          for (const it of chestItems) {
+            if (it.slot !== sl.id) continue;
+            const opt = document.createElement("option");
+            opt.value = it.id;
+            opt.textContent = it.name || it.id;
+            sel.appendChild(opt);
           }
           sel.value = script.chestTargets?.[sl.id] || "";
           sel.onchange = () =>
@@ -1613,11 +1745,96 @@
               if (sel.value) nx.chestTargets[sl.id] = sel.value;
               else delete nx.chestTargets[sl.id];
             }, false);
-          wrap.appendChild(lb);
-          wrap.appendChild(sel);
-          slotGrid.appendChild(wrap);
+
+          const priSel = document.createElement("select");
+          priSel.className = "ro-ap-sel";
+          priSel.title = tl("選擇優序 (1最優先)", "Priority (1 highest)", "優先度 (1最優先)");
+          for (const p of [1, 2, 3, 4, 5]) {
+            const po = document.createElement("option");
+            po.value = String(p);
+            po.textContent = `${tl("順", "P", "順")}${p}`;
+            priSel.appendChild(po);
+          }
+          priSel.value = String(script.chestPriority?.[sl.id] || 1);
+          priSel.onchange = () =>
+            updateScript((nx) => {
+              if (!nx.chestPriority) nx.chestPriority = {};
+              nx.chestPriority[sl.id] = Number(priSel.value) || 1;
+            }, false);
+
+          const banRule = script.chestBanishSlots?.[sl.id] || { enabled: false, stat: "", val: 0 };
+          const banLbl = document.createElement("label");
+          banLbl.style.cssText = "display:flex;align-items:center;gap:3px;font-size:11px;color:#ffbdb5;cursor:pointer;white-space:nowrap;";
+          const banChk = document.createElement("input");
+          banChk.type = "checkbox";
+          banChk.checked = Boolean(banRule.enabled);
+          banChk.onchange = () => {
+            if (banChk.checked && !canAddBan()) {
+              banChk.checked = false;
+              warnBanFull();
+              return;
+            }
+            updateScript((nx) => {
+              if (!nx.chestBanishSlots) nx.chestBanishSlots = {};
+              if (banChk.checked) {
+                nx.chestBanishSlots[sl.id] = { enabled: true, stat: banRule.stat || "", val: banRule.val || 0 };
+              } else {
+                delete nx.chestBanishSlots[sl.id];
+              }
+            });
+          };
+          const banTxt = document.createElement("span");
+          banTxt.textContent = "🚫Ban";
+          banLbl.appendChild(banChk);
+          banLbl.appendChild(banTxt);
+
+          topLine.appendChild(lb);
+          topLine.appendChild(sel);
+          topLine.appendChild(priSel);
+          topLine.appendChild(banLbl);
+          wrap.appendChild(topLine);
+
+          if (banRule.enabled) {
+            const condLine = document.createElement("div");
+            condLine.className = "ro-ap-slot-cond";
+            const stSel = document.createElement("select");
+            stSel.className = "ro-ap-sel";
+            for (const [k, label] of statOpts) {
+              const o = document.createElement("option");
+              o.value = k;
+              o.textContent = label;
+              stSel.appendChild(o);
+            }
+            stSel.value = banRule.stat || "";
+            const valInp = document.createElement("input");
+            valInp.type = "number";
+            valInp.min = "0";
+            valInp.max = "9999";
+            valInp.className = "ro-ap-num";
+            valInp.value = String(banRule.val || 0);
+            valInp.style.display = stSel.value ? "inline-block" : "none";
+
+            stSel.onchange = () => {
+              const st = stSel.value;
+              const defV = st === "pickup" ? 20 : st === "discovery" ? 300 : st === "crit" ? 50 : st === "haste" ? 40 : 0;
+              updateScript((nx) => {
+                nx.chestBanishSlots[sl.id] = { enabled: true, stat: st, val: defV };
+              });
+            };
+            valInp.onchange = () => {
+              updateScript((nx) => {
+                nx.chestBanishSlots[sl.id] = { enabled: true, stat: stSel.value, val: Number(valInp.value) || 0 };
+              }, false);
+            };
+
+            condLine.appendChild(stSel);
+            condLine.appendChild(valInp);
+            wrap.appendChild(condLine);
+          }
+
+          slotList.appendChild(wrap);
         }
-        box.appendChild(slotGrid);
+        box.appendChild(slotList);
 
         addChk(
           script.chestFocus,
@@ -1712,7 +1929,7 @@
     setText("ro-ap-lbl-loss", tl("連續戰敗停損：", "Defeat Streak Stop:", "連敗ストップ:"));
     setText("ro-ap-lbl-time", tl("定時停刷上限：", "Time Limit:", "時間上限:"));
     setText("ro-ap-lbl-strat", tl("通用保底策略：", "Fallback Strategy:", "基本優先ルール:"));
-    setText("ro-ap-lbl-class", tl("依職業腳本（點 1 下 ★優先、點 2 下 🚫避開、點 3 下取消）：", "Class Script (1 tap: ★Priority, 2 taps: 🚫Avoid, 3 taps: Reset):", "職業別（1回:★優先 / 2回:🚫回避 / 3回:解除）："));
+    setText("ro-ap-lbl-class", tl("依職業腳本（點 1 下 📌指定、2 下 ★重點、3 下 🚫放逐、4 下取消；未選不用）：", "Class Script (1: 📌Pick, 2: ★Priority, 3: 🚫Banish, 4: Off; unmarked unused):", "職業別（1:📌指定 / 2:★重点 / 3:🚫追放 / 4:解除）："));
     setText("ro-ap-lbl-aspect", tl("此職業偏好升級詞條（可複選）：", "Preferred Upgrade Stats:", "優先強化ステータス："));
     setText("ro-ap-lbl-pos", tl("按鈕位置（長按浮動鈕 0.45 秒可快切開／關）：", "Button Pos (Long-press FAB 0.45s to quick-toggle):", "ボタン位置（長押し0.45秒でON/OFF切替）："));
     setText("ro-ap-close-bottom", tl("關閉（ESC）", "Close (ESC)", "閉じる（ESC）"));
@@ -2109,15 +2326,18 @@
         font-weight: 700;
         cursor: pointer;
       }
+      .ro-ap-chip.sel { background: rgba(58, 109, 240, 0.32); border-color: #79a3ff; color: #e2ecff; }
       .ro-ap-chip.pri { background: rgba(47, 143, 91, 0.42); border-color: #ffd573; color: #fff4c8; }
       .ro-ap-chip.avoid { background: rgba(160, 71, 58, 0.35); border-color: #df7b6c; color: #ffbdb5; text-decoration: line-through; }
       .ro-ap-btn.must { background: linear-gradient(135deg, #a6621c, #72369c); border-color: #ffe39a; color: #fff7db; }
       .ro-ap-adv-box { margin-top: 8px; padding: 9px; border-radius: 9px; background: rgba(0, 0, 0, 0.24); border: 1px solid rgba(164, 194, 255, 0.16); }
       .ro-ap-adv-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; margin-top: 7px; font-size: 11.5px; color: #dce6ff; }
       .ro-ap-sel { padding: 4px 7px; border-radius: 6px; border: 1px solid rgba(164, 194, 255, 0.32); background: #141e33; color: #f3f7ff; font-size: 11.5px; max-width: 100%; }
-      .ro-ap-slot-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin: 6px 0 8px; }
-      @media (max-width: 440px) { .ro-ap-slot-grid { grid-template-columns: 1fr; } }
-      .ro-ap-slot-item { display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: #b7c8ee; }
+      .ro-ap-slot-list { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 8px; }
+      .ro-ap-slot-row { display: flex; flex-direction: column; gap: 4px; padding: 5px 7px; border-radius: 7px; background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(164, 194, 255, 0.12); }
+      .ro-ap-slot-top { display: flex; align-items: center; gap: 5px; font-size: 11.5px; }
+      .ro-ap-slot-cond { display: flex; align-items: center; gap: 6px; padding-left: 49px; }
+      .ro-ap-num { width: 64px; padding: 3px 6px; border-radius: 6px; border: 1px solid rgba(164, 194, 255, 0.32); background: #141e33; color: #ffd573; font-size: 11.5px; font-weight: 700; }
       .ro-ap-chk { display: flex; align-items: flex-start; gap: 7px; font-size: 12px; line-height: 1.4; margin-bottom: 7px; cursor: pointer; color: #eef3ff; }
       .ro-ap-chk:last-child { margin-bottom: 0; }
       .ro-ap-chk input { margin-top: 2px; }
