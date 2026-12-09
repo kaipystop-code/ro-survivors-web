@@ -233,6 +233,7 @@
     lootLog: new Map(), // key -> { type, name, q, count }
     lastStatus: "",
     lastDecision: "",
+    decisionLog: [],
   };
 
   function saveState() {
@@ -261,6 +262,18 @@
 
   function esc(v) {
     return String(v ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+  }
+
+  function fmtSk(id) {
+    if (!id) return "?";
+    if (id === "potion") return tl("肉塊", "Meat", "肉");
+    return bridge?.skillName ? bridge.skillName(id) : id;
+  }
+
+  function pushDecisionLog(entry) {
+    if (!entry) return;
+    session.decisionLog.unshift(entry);
+    if (session.decisionLog.length > 40) session.decisionLog.length = 40;
   }
 
   function tl(zh, en, ja) {
@@ -429,6 +442,8 @@
     const maxSkills = Number(game?.maxSkills) || 4;
     const curSlots = Array.isArray(game?.slots) ? game.slots : [];
     const slotsFull = curSlots.length >= Math.min(maxSkills, 4);
+    const dActions = [];
+    const initNames = choices.map((c) => fmtSk(c?.id));
 
     // 1. Banish ONLY starts after skill slots are full (4 slots full)
     if (slotsFull && typeof game?.banishCard === "function" && (game?.perksLeft?.banish || 0) > 0) {
@@ -461,6 +476,7 @@
           break;
         }
         session.banished++;
+        dActions.push(`🚫${tl("放逐", "Ban", "追放")} ${fmtSk(victim.id)}→${rep ? fmtSk(rep.id) : tl("空", "none", "なし")}`);
         if (rep) {
           choices[targetIdx] = rep;
         } else {
@@ -495,6 +511,7 @@
         }
         if (Array.isArray(nextHand) && nextHand.length > 0) {
           session.rerolled++;
+          dActions.push(`🎲${tl("全抽", "DeckReroll", "全リロ")}→[${nextHand.map((x) => fmtSk(x?.id)).join("/")}]`);
           choices.splice(0, choices.length, ...nextHand);
         } else {
           break;
@@ -541,6 +558,7 @@
         }
         if (!rep) break;
         session.rerolled++;
+        dActions.push(`🎯${tl("單抽", "1x", "単")} ${fmtSk(choices[bestCoreIdx]?.id)}→${fmtSk(rep.id)}`);
         choices[bestCoreIdx] = rep;
       }
     }
@@ -618,13 +636,34 @@
     }
 
     if (best) {
-      const nm = bridge?.skillName ? bridge.skillName(best.id) : best.id;
+      const nm = fmtSk(best.id);
       session.lastDecision = `${tl("升級選", "Lvl", "Lv")}: ${nm}`;
+      pushDecisionLog({
+        kind: "lvl",
+        tag: `Lv.${Number(game?.level) || "?"} (${curSlots.length}/${Math.min(maxSkills, 4)})`,
+        cands: initNames.join(" / "),
+        actions: dActions.join(" · "),
+        pick: `✅ ${nm}`,
+      });
     }
     return best;
   }
 
   function pickDeity(game, candidates) {
+    const picked = pickDeityInner(game, candidates);
+    if (picked) {
+      pushDecisionLog({
+        kind: "deity",
+        tag: tl("神明", "Deity", "Deity"),
+        cands: (candidates || []).map(fmtSk).join(" / "),
+        actions: "",
+        pick: `✅ ${fmtSk(picked)}`,
+      });
+    }
+    return picked;
+  }
+
+  function pickDeityInner(game, candidates) {
     if (!Array.isArray(candidates) || candidates.length === 0) return null;
     const classId = game?.classDef?.id || "";
     const script = getClassScript(classId);
@@ -710,6 +749,9 @@
       return !script.chestStopRules?.[c.slot] || stopMet(c);
     };
     const isBlocked = (c) => shouldBanAfterPick(c) || stopMet(c);
+    const cActions = [];
+    const fmtChest = (c) => (c ? `${c.slot}:${c.item}${c.refine ? "+" + c.refine : ""}` : "?");
+    const initChestNames = choices.map(fmtChest);
 
     // 0. Banish-after-pick: if already equipped and stat threshold is met, banish refine card & replace
     if (typeof game?.banishChestCard === "function" && (game?.perksLeft?.banish || 0) > 0) {
@@ -725,6 +767,7 @@
           break;
         }
         session.banished++;
+        cActions.push(`🚫${tl("放逐", "Ban", "追放")} ${fmtChest(choices[banIdx])}→${rep ? fmtChest(rep) : tl("無", "none", "なし")}`);
         if (rep) {
           const eq = equippedSlots?.get?.(rep.slot);
           if (!eq || eq.item === rep.item) {
@@ -780,6 +823,7 @@
         singleUsed++;
         if (rep) {
           session.rerolled++;
+          cActions.push(`🎯${tl("單抽", "1x", "単")} ${fmtChest(choices[emptyTargetIdx])}→${fmtChest(rep)}`);
           choices[emptyTargetIdx] = rep;
           continue;
         }
@@ -801,6 +845,7 @@
         allUsed++;
         if (Array.isArray(nextHand) && nextHand.length > 0) {
           session.rerolled++;
+          cActions.push(`🎲${tl("全抽", "All", "全")}→[${nextHand.map(fmtChest).join("/")}]`);
           const valid = nextHand.filter((c) => {
             if (!c) return false;
             const eq = equippedSlots?.get?.(c.slot);
@@ -851,11 +896,19 @@
     ) {
       try {
         game.focusChestCard(best);
+        cActions.push(`🔒Focus ${fmtChest(best)}`);
       } catch {}
     }
 
     if (best) {
       session.lastDecision = `${tl("寶箱選", "Chest", "箱")}: ${best.slot}/${best.item}`;
+      pushDecisionLog({
+        kind: "chest",
+        tag: tl("寶箱", "Chest", "宝箱"),
+        cands: initChestNames.join(" / "),
+        actions: cActions.join(" · "),
+        pick: `✅ ${fmtChest(best)}`,
+      });
     }
     return best;
   }
@@ -1321,6 +1374,7 @@
   let resetStatsBtn = null;
   let statsBoxEl = null;
   let lootListEl = null;
+  let decisionLogEl = null;
   let statusNoteEl = null;
   let modeGrid = null;
   let delayGrid = null;
@@ -1961,6 +2015,17 @@
     }
   }
 
+  function renderDecisionLog() {
+    if (!decisionLogEl) return;
+    if (!session.decisionLog.length) {
+      decisionLogEl.innerHTML = `<div class="ro-ap-loot-empty">${tl("尚無自動選牌紀錄（開啟自動循環後即會記錄）。", "No auto-pick decisions recorded yet.", "まだ自動選択ログがありません。")}</div>`;
+      return;
+    }
+    decisionLogEl.innerHTML = session.decisionLog
+      .map((d) => `<div class="ro-ap-loot-item" style="display:block;line-height:1.4;"><div><b>[${esc(d.tag)}]</b> ${esc(d.pick)}</div><div style="font-size:10px;color:#aebce6;">${tl("候選", "Hand", "候補")}: ${esc(d.cands)}${d.actions ? `<br>${tl("動作", "Act", "動作")}: ${esc(d.actions)}` : ""}</div></div>`)
+      .join("");
+  }
+
   function renderLootLog() {
     if (!lootListEl) return;
     if (session.lootLog.size === 0) {
@@ -2003,6 +2068,9 @@
     setText("ro-ap-sec-move", tl("精簡撿物與月夜貓躲鐘", "Pickup & Moonlight Bell", "回収・月夜猫安全圏"));
     setText("ro-ap-sec-pick", tl("智慧選技與職業腳本", "Smart Auto-Pick & Class Script", "自動スキル選択・職業別"));
     setText("ro-ap-sec-stats", tl("本輪戰績與戰利品明細", "Session Stats & Loot Log", "戦績・ドロップ明細"));
+    setText("ro-ap-lbl-dlog", tl("📜 選牌決策日誌（最新在最上，最多 40 筆）：", "📜 Pick Decision Log (newest first, max 40):", "📜 選択ログ（最新順・最大40件）："));
+    setText("ro-ap-dlog-copy", tl("📋 複製日誌", "📋 Copy Log", "📋 ログコピー"));
+    setText("ro-ap-dlog-clear", tl("清空日誌", "Clear Log", "ログ消去"));
     setText("ro-ap-sec-ui", tl("按鈕外觀與操作", "Button Style & Controls", "ボタン表示・操作"));
 
     setText("ro-ap-lbl-mode", tl("重開條件：", "Trigger:", "再出撃条件:"));
@@ -2151,6 +2219,7 @@
     }
 
     renderLootLog();
+    renderDecisionLog();
     if (modalOpen) renderClassScriptEditor();
 
     if (statusNoteEl) {
@@ -2565,6 +2634,12 @@
           <h4 id="ro-ap-sec-stats">本輪戰績與戰利品明細</h4>
           <div class="ro-ap-stats" id="ro-ap-stats-box"></div>
           <div class="ro-ap-loot-list" id="ro-ap-loot-list"></div>
+          <div class="ro-ap-sub-lbl" id="ro-ap-lbl-dlog">📜 選牌決策日誌：</div>
+          <div class="ro-ap-loot-list" id="ro-ap-decision-log"></div>
+          <div class="ro-ap-grid" style="margin-bottom:6px;">
+            <button type="button" class="ro-ap-btn" id="ro-ap-dlog-copy">📋 複製日誌</button>
+            <button type="button" class="ro-ap-btn" id="ro-ap-dlog-clear">清空日誌</button>
+          </div>
           <div class="ro-ap-grid">
             <button type="button" class="ro-ap-btn primary" id="ro-ap-replay-now">🔁 立即重開上一關</button>
             <button type="button" class="ro-ap-btn" id="ro-ap-reset-stats">歸零戰績</button>
@@ -2603,6 +2678,7 @@
     resetStatsBtn = document.getElementById("ro-ap-reset-stats");
     statsBoxEl = document.getElementById("ro-ap-stats-box");
     lootListEl = document.getElementById("ro-ap-loot-list");
+    decisionLogEl = document.getElementById("ro-ap-decision-log");
     statusNoteEl = document.getElementById("ro-ap-status-note");
     modeGrid = document.getElementById("ro-ap-mode-grid");
     delayGrid = document.getElementById("ro-ap-delay-grid");
@@ -2693,6 +2769,23 @@
       triggerReplayNow();
     };
 
+    document.getElementById("ro-ap-dlog-copy").onclick = async () => {
+      const txt = session.decisionLog
+        .map((d) => `[${d.tag}] ${d.pick} | Hand: ${d.cands}${d.actions ? " | Act: " + d.actions : ""}`)
+        .join("\n");
+      if (!txt) return;
+      try {
+        await navigator.clipboard.writeText(txt);
+        showToast(tl("已複製選牌日誌", "Decision log copied", "ログをコピーしました"));
+      } catch {
+        prompt(tl("複製下方日誌：", "Copy log:", "コピー："), txt);
+      }
+    };
+    document.getElementById("ro-ap-dlog-clear").onclick = () => {
+      session.decisionLog = [];
+      session.lastDecision = "";
+      refreshUI();
+    };
     resetStatsBtn.onclick = () => {
       session.runs = 0;
       session.wins = 0;
