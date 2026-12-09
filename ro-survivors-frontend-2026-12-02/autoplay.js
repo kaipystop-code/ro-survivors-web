@@ -276,6 +276,27 @@
     if (session.decisionLog.length > 40) session.decisionLog.length = 40;
   }
 
+  const AUTOPLAY_CHANGELOG = [
+    {
+      ver: "v2.3",
+      date: "2026-12-09",
+      items: [
+        ["新增", "加入「選牌決策日誌」，每次升級、寶箱與神明選牌都會記錄候選卡、放逐、單抽、全抽與最終結果，並支援一鍵複製。", "Added Pick Decision Log recording candidates, banish, single/all rerolls, and final picks with one-click copy.", "選択ログを追加。候補・追放・単発/全体リロール・最終結果を記録しコピー可能に。"],
+        ["新增", "新增「彈窗再自動選」模式，先顯示遊戲原本選卡視窗約 0.8 秒後再依腳本選取，方便確認過程。", "Added Popup Then Auto-Pick mode (~0.8s preview before auto-picking).", "ポップアップ後に自動選択モードを追加（約0.8秒表示後に選択）。"],
+        ["新增", "自動掛機面板上方加入版本標示與更新公告欄，方便確認手機是否已更新到最新版本。", "Added version badge and changelog panel at the top of Auto-Loop.", "パネル上部にバージョン表示と更新履歴欄を追加。"],
+      ],
+    },
+    {
+      ver: "v2.2",
+      date: "2026-12-09",
+      items: [
+        ["修正", "技能欄滿 4 格即啟動放逐，不再誤等未開放的第 5 格；同時辨識法師屬性附加等所有普攻變體。", "Start banishing once 4 skill slots are full and recognize all basic attack variants including Mage Elemental Infusion.", "4枠満了で追放を開始し、マジシャンの属性付与など全通常攻撃を認識。"],
+        ["新增", "寶箱區支援「到達數值後不再選取」獨立條件（不佔 Ban 上限），並修正指定欄位空著時的單抽優先順序。", "Added independent stat-threshold stop rule for chest slots and prioritized single-reroll on empty targeted slots.", "宝箱枠に独立した数値到達で選択停止ルールを追加し、単発リロール順を修正。"],
+      ],
+    },
+  ];
+  let activeNewsIdx = 0;
+
   function tl(zh, en, ja) {
     const k = getLangKey();
     return k === "zh-TW" ? zh : k === "ja" ? ja : en;
@@ -1375,6 +1396,8 @@
   let statsBoxEl = null;
   let lootListEl = null;
   let decisionLogEl = null;
+  let newsTabsEl = null;
+  let newsBodyEl = null;
   let statusNoteEl = null;
   let modeGrid = null;
   let delayGrid = null;
@@ -2015,6 +2038,29 @@
     }
   }
 
+  function renderNewsBox() {
+    setText("ro-ap-sec-news", tl("📜 版本更新內容", "📜 Changelog", "📜 更新履歴"));
+    if (!newsTabsEl || !newsBodyEl) return;
+    newsTabsEl.innerHTML = "";
+    AUTOPLAY_CHANGELOG.forEach((entry, idx) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = `ro-ap-btn${idx === activeNewsIdx ? " active" : ""}`;
+      b.textContent = `${entry.ver} (${entry.date.slice(5)})`;
+      b.onclick = () => {
+        activeNewsIdx = idx;
+        renderNewsBox();
+      };
+      newsTabsEl.appendChild(b);
+    });
+    const cur = AUTOPLAY_CHANGELOG[activeNewsIdx] || AUTOPLAY_CHANGELOG[0];
+    const k = getLangKey();
+    const li = k === "zh-TW" ? 1 : k === "ja" ? 3 : 2;
+    newsBodyEl.innerHTML = cur.items
+      .map((it) => `<div style="margin-bottom:4px;"><span style="display:inline-block;padding:0 5px;border-radius:4px;background:rgba(120,170,255,.22);color:#9ec5ff;font-size:10px;margin-right:5px;">${esc(it[0])}</span>${esc(it[li] || it[1])}</div>`)
+      .join("");
+  }
+
   function renderDecisionLog() {
     if (!decisionLogEl) return;
     if (!session.decisionLog.length) {
@@ -2063,7 +2109,8 @@
     if (fabLabel) {
       fabLabel.textContent = state.fabIconOnly ? "🔁" : tl("🔁 自動重開", "🔁 Auto-Loop", "🔁 自動周回");
     }
-    setText("ro-ap-title", tl("🔁 自動掛機 v2.0（獨立模組）", "🔁 Auto-Loop v2.0", "🔁 自動周回 v2.0（独立）"));
+    setText("ro-ap-title", tl("🔁 自動掛機 v2.3（獨立模組）", "🔁 Auto-Loop v2.3", "🔁 自動周回 v2.3（独立）"));
+    renderNewsBox();
     setText("ro-ap-sec-loop", tl("循環重開與停損規則", "Loop & Stop-Loss Rules", "自動再出撃・停止ルール"));
     setText("ro-ap-sec-move", tl("精簡撿物與月夜貓躲鐘", "Pickup & Moonlight Bell", "回収・月夜猫安全圏"));
     setText("ro-ap-sec-pick", tl("智慧選技與職業腳本", "Smart Auto-Pick & Class Script", "自動スキル選択・職業別"));
@@ -2570,13 +2617,19 @@
     modalEl.innerHTML = `
       <div id="ro-ap-panel">
         <div class="ro-ap-head">
-          <div class="ro-ap-title" id="ro-ap-title">🔁 自動掛機 v2.0（獨立模組）</div>
+          <div class="ro-ap-title" id="ro-ap-title">🔁 自動掛機 v2.3（獨立模組）</div>
           <button type="button" class="ro-ap-close" id="ro-ap-close">✕</button>
         </div>
 
         <div class="ro-ap-top-acts">
           <button type="button" class="ro-ap-btn primary ro-ap-main-toggle" id="ro-ap-toggle-main">▶ 開啟自動循環</button>
           <button type="button" class="ro-ap-btn ro-ap-saver-btn" id="ro-ap-open-saver">🌙 省電暗幕</button>
+        </div>
+
+        <div class="ro-ap-sec" id="ro-ap-news-sec">
+          <h4 id="ro-ap-sec-news">📜 版本更新內容</h4>
+          <div class="ro-ap-grid" id="ro-ap-news-tabs" style="margin-bottom:6px;"></div>
+          <div id="ro-ap-news-body" style="font-size:11.5px;line-height:1.5;color:#d6e2ff;"></div>
         </div>
 
         <div class="ro-ap-sec">
@@ -2679,6 +2732,8 @@
     statsBoxEl = document.getElementById("ro-ap-stats-box");
     lootListEl = document.getElementById("ro-ap-loot-list");
     decisionLogEl = document.getElementById("ro-ap-decision-log");
+    newsTabsEl = document.getElementById("ro-ap-news-tabs");
+    newsBodyEl = document.getElementById("ro-ap-news-body");
     statusNoteEl = document.getElementById("ro-ap-status-note");
     modeGrid = document.getElementById("ro-ap-mode-grid");
     delayGrid = document.getElementById("ro-ap-delay-grid");
