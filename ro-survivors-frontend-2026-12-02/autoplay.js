@@ -397,8 +397,9 @@
 
     const priSet = new Set(script.priority);
     const selSet = new Set(script.selected);
-    const designatedSet = new Set([...script.priority, ...script.selected]);
     const avoidSet = new Set(script.avoid);
+    const designatedSet = new Set([...script.priority, ...script.selected]);
+    const all4Set = new Set([...script.priority, ...script.selected, ...script.avoid]);
     const maxSkills = Number(game?.maxSkills) || 4;
     const curSlots = Array.isArray(game?.slots) ? game.slots : [];
     const slotsFull = curSlots.length >= maxSkills;
@@ -446,9 +447,10 @@
       }
     }
 
-    // 2. Deck reroll when all 3 cards have NO designated skill (selected or priority)
+    // 2. Deck reroll when all 3 cards have NO wanted skill (before 4 slots full: all4Set; after full: designatedSet)
+    const rerollWantSet = slotsFull ? designatedSet : all4Set;
     if (
-      designatedSet.size > 0 &&
+      rerollWantSet.size > 0 &&
       typeof game?.rerollDeck === "function" &&
       (game?.perksLeft?.reroll || 0) > 0
     ) {
@@ -456,7 +458,7 @@
       while (
         (game.perksLeft?.reroll || 0) > 0 &&
         deckGuard < 2 &&
-        !choices.some((c) => c && designatedSet.has(c.id))
+        !choices.some((c) => c && rerollWantSet.has(c.id))
       ) {
         deckGuard++;
         let nextHand = null;
@@ -517,7 +519,7 @@
       }
     }
 
-    // 4. Score & pick best card (priority ★ > selected 📌 > unmarked unused)
+    // 4. Score & pick best card (priority ★ > selected 📌 > avoid-filler before 4 slots full > unmarked unused)
     let best = choices[0];
     let bestScore = -Infinity;
 
@@ -525,17 +527,23 @@
       let sc = 0;
 
       if (game?.focused?.has?.(c.id)) sc += 100000;
-      if (avoidSet.has(c.id)) sc -= 40000;
+      if (script.autoBanishBasic && isBasicSkillId(game, c.id)) sc -= 45000;
 
       const priIdx = script.priority.indexOf(c.id);
       const selIdx = script.selected.indexOf(c.id);
+      const isAvoid = avoidSet.has(c.id);
       const isDes = priIdx >= 0 || selIdx >= 0;
       const isMust = hitsMust(c);
       const rarity = Number(c.rarity) || 0;
 
-      // Unmarked skills are treated as unused when designated skills are configured
-      if (designatedSet.size > 0 && c.id !== "potion" && !isDes && !avoidSet.has(c.id)) {
-        sc -= 20000;
+      if (isAvoid) {
+        // Before 4 slots full, allow taking designated avoid skill (e.g. Napalm) as 4th slot filler rather than unmarked skills
+        sc += !slotsFull && c.isNew ? 1000 : -35000;
+      }
+
+      // Unmarked skills are treated as unused when 4 skills are configured
+      if (all4Set.size > 0 && c.id !== "potion" && !isDes && !isAvoid) {
+        sc -= 40000;
       }
 
       if (isMust) {
@@ -785,7 +793,7 @@
       sc += (6 - Math.max(1, Math.min(5, pri))) * 4000; // 1 = +20000 ... 5 = +4000; all-1 ties fall through to quality
       if (!skipBan && isTargetMatch(c)) sc += 25000;
       if (!skipBan && isEquippedMatch(c)) sc += 12000 + Math.min(500, (Number(c.refine) || 0) * 60);
-      if (tgt && !eq && c.item !== tgt) sc -= 8000; // Do not lock targeted empty slot with wrong item
+      if (tgt && !eq && c.item !== tgt) sc -= 50000; // Do not lock targeted empty slot with wrong item
       if (!tgt && !eq) sc += 600; // Safe untargeted empty slot fallback
       sc += (Number(c.quality) || 0) * 220;
       if (c.slot === "deity" || c.slot === "skill") sc += 110;
