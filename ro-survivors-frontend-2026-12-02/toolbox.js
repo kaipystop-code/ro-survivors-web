@@ -881,16 +881,44 @@
         .ro-ench-btn.apply {
           border-color: rgba(91, 227, 123, 0.6); background: rgba(91, 227, 123, 0.2); color: #9effb4;
         }
-        #ro-ench-cmp {
-          margin-top: 4px; padding: 12px; border-radius: 10px;
-          background: rgba(34, 46, 76, 0.85); border: 1px solid rgba(255, 211, 107, 0.45);
+        .ro-ench-sec-hdr {
+          display: flex; align-items: center; justify-content: space-between;
+          font-size: 12px; font-weight: 800; color: #ffe39b; padding: 6px 8px;
+          background: rgba(255, 255, 255, 0.05); border-radius: 7px;
+          border: 1px solid rgba(255, 255, 255, 0.08);
         }
-        .ro-ench-cmp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 10px 0; }
+        .ro-ench-sec-hdr.toggle { cursor: pointer; user-select: none; }
+        .ro-ench-sec-hdr.toggle:hover { background: rgba(255, 255, 255, 0.1); }
+        .ro-ench-sec-sep {
+          height: 1px; background: rgba(255, 255, 255, 0.14); margin: 8px 0 4px;
+        }
+        #ro-ench-cmp-overlay {
+          position: fixed; inset: 0; z-index: 2147483005;
+          background: rgba(5, 8, 16, 0.72); backdrop-filter: blur(3px);
+          display: flex; align-items: center; justify-content: center; padding: 16px;
+        }
+        #ro-ench-cmp {
+          width: min(460px, 100%); padding: 16px; border-radius: 13px;
+          background: linear-gradient(180deg, #212b45 0%, #171f33 100%);
+          border: 1px solid rgba(255, 211, 107, 0.55);
+          box-shadow: 0 22px 60px rgba(0, 0, 0, 0.8);
+        }
+        .ro-ench-cmp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 12px 0; }
+        @media (max-width: 480px) { .ro-ench-cmp-grid { grid-template-columns: 1fr; } }
         .ro-ench-cmp-box {
-          padding: 10px; border-radius: 8px; background: rgba(0, 0, 0, 0.28);
-          border: 1px solid rgba(255, 255, 255, 0.1); font-size: 13px;
+          padding: 11px; border-radius: 9px; background: rgba(0, 0, 0, 0.32);
+          border: 1px solid rgba(255, 255, 255, 0.12); font-size: 13px; min-height: 62px;
         }
         .ro-ench-cmp-box small { display: block; color: #9aa8c7; font-size: 11px; margin-bottom: 4px; }
+        .ro-ench-cmp-box.rolling { cursor: pointer; border-color: rgba(255, 211, 107, 0.5); }
+        @keyframes roEnchPulse {
+          0% { box-shadow: 0 0 0 rgba(255, 211, 107, 0); border-color: rgba(255, 211, 107, 0.95); }
+          45% { box-shadow: 0 0 18px rgba(255, 211, 107, 0.75); border-color: #ffe39b; }
+          100% { box-shadow: 0 0 8px rgba(91, 227, 123, 0.35); border-color: rgba(91, 227, 123, 0.65); }
+        }
+        .ro-ench-cmp-box.settled {
+          animation: roEnchPulse 0.65s ease-out forwards;
+        }
       `;
       document.head.appendChild(st);
     }
@@ -913,10 +941,19 @@
     document.body.appendChild(modal);
 
     let selectedUid = null;
-    let pendingChoice = null; // { uid, idx, oldAffix, newAffix }
+    let pendingChoice = null; // { uid, idx, oldAffix, newAffix, isSkill }
+    let bagCollapsed = false;
+    let animTimers = [];
+    const clearAnimTimers = () => {
+      for (const tid of animTimers) clearTimeout(tid);
+      animTimers = [];
+    };
 
     const closeModal = () => {
+      clearAnimTimers();
       pendingChoice = null;
+      const ov = document.getElementById("ro-ench-cmp-overlay");
+      if (ov) ov.remove();
       window.removeEventListener("keydown", onKey);
       modal.remove();
     };
@@ -972,8 +1009,10 @@
         selectedUid = list[0].uid;
       }
 
-      listEl.innerHTML = "";
-      for (const it of list) {
+      const equippedItems = list.filter((it) => equippedSet.has(it.uid));
+      const bagItems = list.filter((it) => !equippedSet.has(it.uid));
+
+      const makeItemBtn = (it, isEq) => {
         const tier = ctx.tierOf(it) || 1;
         const q = Math.max(0, Math.min(5, it.quality ?? 4));
         const btn = document.createElement("button");
@@ -983,17 +1022,57 @@
           <span class="nm" style="color:${QUALITY_COLORS[q]}">${ctx.itemName(it)}</span>
           <span class="meta">
             <span>T${tier} · ${QUALITY_NAMES[q]}</span>
-            ${equippedSet.has(it.uid) ? `<span class="ro-ench-tag">${tl("裝備中", "Equipped", "装備中")}</span>` : ""}
+            ${isEq ? `<span class="ro-ench-tag">${tl("裝備中", "Equipped", "装備中")}</span>` : ""}
             ${it.enchantCount ? `<span>${tl(`已洗 ${it.enchantCount} 次`, `Reforged ${it.enchantCount}x`, `再鋳造 ${it.enchantCount}回`)}</span>` : ""}
           </span>
         `;
         btn.onclick = () => {
           if (pendingChoice && !confirm(tl("目前有尚未選擇的新詞條，切換裝備將保留原詞條，確定嗎？", "Discard pending new affix and keep original?", "未選択の新オプションを破棄して元の効果を維持しますか？"))) return;
+          clearAnimTimers();
           pendingChoice = null;
+          const ov = document.getElementById("ro-ench-cmp-overlay");
+          if (ov) ov.remove();
           selectedUid = it.uid;
           render();
         };
-        listEl.appendChild(btn);
+        return btn;
+      };
+
+      listEl.innerHTML = "";
+      const eqHdr = document.createElement("div");
+      eqHdr.className = "ro-ench-sec-hdr";
+      eqHdr.innerHTML = `<span>📌 ${tl(`目前裝備中 (${equippedItems.length})`, `Equipped (${equippedItems.length})`, `装備中 (${equippedItems.length})`)}</span>`;
+      listEl.appendChild(eqHdr);
+      if (equippedItems.length === 0) {
+        const emp = document.createElement("div");
+        emp.style.cssText = "color:#8a98b8;font-size:12px;padding:6px 8px;";
+        emp.textContent = tl("目前無穿戴可重鑄裝備", "No eligible gear equipped", "装備中の対象アイテムなし");
+        listEl.appendChild(emp);
+      } else {
+        for (const it of equippedItems) listEl.appendChild(makeItemBtn(it, true));
+      }
+
+      const sep = document.createElement("div");
+      sep.className = "ro-ench-sec-sep";
+      listEl.appendChild(sep);
+
+      const bagHdr = document.createElement("div");
+      bagHdr.className = "ro-ench-sec-hdr toggle";
+      bagHdr.innerHTML = `<span>🎒 ${tl(`背包未裝備 (${bagItems.length})`, `In Bag (${bagItems.length})`, `バッグ内 (${bagItems.length})`)}</span><span>${bagCollapsed ? "▸" : "▾"}</span>`;
+      bagHdr.onclick = () => {
+        bagCollapsed = !bagCollapsed;
+        render();
+      };
+      listEl.appendChild(bagHdr);
+      if (!bagCollapsed) {
+        if (bagItems.length === 0) {
+          const emp = document.createElement("div");
+          emp.style.cssText = "color:#8a98b8;font-size:12px;padding:6px 8px;";
+          emp.textContent = tl("背包中無其他可重鑄裝備", "No other eligible gear in bag", "バッグ内に対象アイテムなし");
+          listEl.appendChild(emp);
+        } else {
+          for (const it of bagItems) listEl.appendChild(makeItemBtn(it, false));
+        }
       }
 
       const item = list.find((it) => it.uid === selectedUid);
@@ -1056,31 +1135,106 @@
         }
       });
 
-      if (pendingChoice && pendingChoice.uid === item.uid) {
-        const oldTxt = core.formatAffix(pendingChoice.oldAffix, rMult);
-        const newTxt = core.formatAffix(pendingChoice.newAffix, rMult);
-        html += `
+      detailEl.innerHTML = html;
+
+      const showComparePopup = () => {
+        if (!pendingChoice || pendingChoice.uid !== item.uid) return;
+        clearAnimTimers();
+        const oldOv = document.getElementById("ro-ench-cmp-overlay");
+        if (oldOv) oldOv.remove();
+
+        const oldTxt = core.formatAffix(pendingChoice.oldAffix, rMult) || `${pendingChoice.oldAffix.stat} +${pendingChoice.oldAffix.value}`;
+        const newTxt = core.formatAffix(pendingChoice.newAffix, rMult) || `${pendingChoice.newAffix.stat} +${pendingChoice.newAffix.value}`;
+
+        // Generate decoy affix labels for 0.65s slot-roll animation
+        const decoys = [];
+        for (let k = 0; k < 6; k++) {
+          try {
+            const fake = pendingChoice.isSkill
+              ? core.rerollSkill(item.itemId, tier, ctx.char?.job)
+              : core.rerollSlot(item.itemId, tier, item.affixes, pendingChoice.idx);
+            const ft = core.formatAffix(fake, rMult);
+            if (ft) decoys.push(ft);
+          } catch {}
+        }
+        if (decoys.length === 0) decoys.push(oldTxt, "ATK +12%", "MATK +12%", "CRIT +8%");
+
+        const ov = document.createElement("div");
+        ov.id = "ro-ench-cmp-overlay";
+        ov.innerHTML = `
           <div id="ro-ench-cmp">
-            <div style="font-size:13px;font-weight:800;color:#ffe39b;">${tl("請選擇要保留原本詞條或套用新詞條：", "Choose to keep original or apply new affix:", "元の効果を残すか新しい効果を適用するか選択：")}</div>
+            <div style="font-size:14px;font-weight:800;color:#ffe39b;">${tl("請選擇要保留原本詞條或套用新詞條：", "Choose to keep original or apply new affix:", "元の効果を残すか新しい効果を適用するか選択：")}</div>
             <div class="ro-ench-cmp-grid">
               <div class="ro-ench-cmp-box">
                 <small>${tl("原詞條", "Original", "元の効果")}</small>
                 <div>${oldTxt}</div>
               </div>
-              <div class="ro-ench-cmp-box" style="border-color:rgba(91,227,123,0.45);">
-                <small style="color:#7df298;">${tl("新洗出詞條", "New Affix", "新しい効果")}</small>
-                <div style="color:#b8ffcc;font-weight:700;">${newTxt}</div>
+              <div class="ro-ench-cmp-box rolling" id="ro-ench-new-box">
+                <small style="color:#ffe39a;" id="ro-ench-new-lbl">${tl("抽選中…（點擊跳過）", "Rolling… (click to skip)", "抽選中…（クリックでスキップ）")}</small>
+                <div id="ro-ench-new-txt" style="color:#ffe39b;font-weight:700;">${decoys[0]}</div>
               </div>
             </div>
             <div style="display:flex;gap:10px;justify-content:flex-end;">
-              <button class="ro-ench-btn keep" id="ro-ench-keep" type="button">${tl("保留原詞條", "Keep Original", "元の効果を残す")}</button>
-              <button class="ro-ench-btn apply" id="ro-ench-apply" type="button">${tl("套用新詞條", "Apply New", "新しい効果を適用")}</button>
+              <button class="ro-ench-btn keep" id="ro-ench-keep" type="button" disabled>${tl("保留原詞條", "Keep Original", "元の効果を残す")}</button>
+              <button class="ro-ench-btn apply" id="ro-ench-apply" type="button" disabled>${tl("套用新詞條", "Apply New", "新しい効果を適用")}</button>
             </div>
           </div>
         `;
-      }
+        modal.appendChild(ov);
 
-      detailEl.innerHTML = html;
+        const newBox = ov.querySelector("#ro-ench-new-box");
+        const newLbl = ov.querySelector("#ro-ench-new-lbl");
+        const newTxtEl = ov.querySelector("#ro-ench-new-txt");
+        const keepBtn = ov.querySelector("#ro-ench-keep");
+        const applyBtn = ov.querySelector("#ro-ench-apply");
+
+        let settled = false;
+        const settle = () => {
+          if (settled) return;
+          settled = true;
+          clearAnimTimers();
+          newBox.classList.remove("rolling");
+          newBox.classList.add("settled");
+          newLbl.style.color = "#7df298";
+          newLbl.textContent = tl("新洗出詞條", "New Affix", "新しい効果");
+          newTxtEl.style.color = "#b8ffcc";
+          newTxtEl.textContent = newTxt;
+          keepBtn.disabled = false;
+          applyBtn.disabled = false;
+        };
+
+        newBox.onclick = settle;
+
+        // Decelerating steps totaling ~650ms: 55 + 65 + 80 + 100 + 125 + 150 + 75 = 650ms
+        const delays = [55, 120, 200, 300, 425, 575];
+        delays.forEach((ms, i) => {
+          animTimers.push(setTimeout(() => {
+            if (!settled) newTxtEl.textContent = decoys[(i + 1) % decoys.length];
+          }, ms));
+        });
+        animTimers.push(setTimeout(settle, 650));
+
+        keepBtn.onclick = () => {
+          clearAnimTimers();
+          pendingChoice = null;
+          ov.remove();
+          render();
+        };
+        applyBtn.onclick = () => {
+          if (!pendingChoice) return;
+          clearAnimTimers();
+          const curAcc = ctx.getAccount();
+          const curItem = (curAcc.inventory || []).find((x) => x.uid === pendingChoice.uid);
+          if (curItem && Array.isArray(curItem.affixes)) {
+            curItem.affixes[pendingChoice.idx] = pendingChoice.newAffix;
+            ctx.save(curAcc);
+            ctx.refresh?.();
+          }
+          pendingChoice = null;
+          ov.remove();
+          render();
+        };
+      };
 
       detailEl.querySelectorAll("[data-act='reroll']").forEach((btn) => {
         btn.onclick = () => {
@@ -1105,35 +1259,14 @@
           pendingChoice = {
             uid: curItem.uid,
             idx,
+            isSkill,
             oldAffix: { ...curItem.affixes[idx] },
             newAffix,
           };
           render();
+          showComparePopup();
         };
       });
-
-      const keepBtn = detailEl.querySelector("#ro-ench-keep");
-      if (keepBtn) {
-        keepBtn.onclick = () => {
-          pendingChoice = null;
-          render();
-        };
-      }
-      const applyBtn = detailEl.querySelector("#ro-ench-apply");
-      if (applyBtn) {
-        applyBtn.onclick = () => {
-          if (!pendingChoice) return;
-          const curAcc = ctx.getAccount();
-          const curItem = (curAcc.inventory || []).find((x) => x.uid === pendingChoice.uid);
-          if (curItem && Array.isArray(curItem.affixes)) {
-            curItem.affixes[pendingChoice.idx] = pendingChoice.newAffix;
-            ctx.save(curAcc);
-            ctx.refresh?.();
-          }
-          pendingChoice = null;
-          render();
-        };
-      }
     };
 
     render();
@@ -1605,7 +1738,7 @@
         </div>
 
         <div class="ro-tb-sec">
-          <h4><span>📜 版本更新內容</span><span id="ro-tb-news-ver" style="color:#ffe39a;">v1.19</span></h4>
+          <h4><span>📜 版本更新內容</span><span id="ro-tb-news-ver" style="color:#ffe39a;">v1.20</span></h4>
           <div class="ro-tb-grid" id="ro-tb-news-tabs" style="margin-bottom:8px;"></div>
           <div id="ro-tb-news-body" style="background:rgba(12,15,24,0.72);color:#f3efe6;border:1px solid rgba(255,255,255,0.12);border-radius:8px;padding:8px 10px;font-size:11.5px;line-height:1.55;max-height:170px;overflow-y:auto;"></div>
         </div>
@@ -1619,6 +1752,15 @@
     document.body.appendChild(modal);
 
     const TOOLBOX_CHANGELOG = [
+      {
+        ver: "v1.20",
+        date: "2026-12-09",
+        items: [
+          ["改善", "附魔重鑄師介面升級：左側裝備清單區分為「目前裝備中」與可展開收合的「背包未裝備」，更快找到身上穿戴的裝備。", "Upgraded Enchanter UI: separated the gear list into 'Equipped' and a collapsible 'In Bag' section for quicker access.", "エンチャント職人のUIを改善：左側の装備一覧を「装備中」と折りたたみ可能な「バッグ内」に分割し、装備を見つけやすくしました。"],
+          ["新增", "重洗結果改為置中浮動確認視窗並加入約 0.65 秒拉霸抽選動畫與金色發光特效（點擊詞條框可快速跳過動畫），免捲動即可直接選擇保留或套用。", "Reforge results now appear in a centered popup with a ~0.65s slot-roll animation and golden glow (tap the result box to skip), letting you choose Keep or Apply without scrolling.", "再鋳造の結果を中央のポップアップ表示に変更し、約0.65秒のスロット抽選演出と金色の発光エフェクトを追加（枠をタップでスキップ可能）。スクロール不要で保存・適用を選択できます。"],
+          ["修正", "修正 iOS 加入主畫面直立模式下頂部狀態列出現半透明霧化的問題（更新後請刪除舊的主畫面捷徑並重新加入一次即可生效）。", "Fixed translucent blur at the top status bar in iOS Home Screen portrait mode (delete and re-add the Home Screen shortcut after updating).", "iOSのホーム画面追加（縦画面）で上部ステータスバーが半透明にぼやける問題を修正（更新後に一度ショートカットを削除して再追加してください）。"],
+        ],
+      },
       {
         ver: "v1.19",
         date: "2026-12-09",
