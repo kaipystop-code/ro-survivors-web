@@ -92,6 +92,16 @@
         }
       }
     }
+    const chestStopRules = {};
+    const addStop = (slotId, st, val) => {
+      if (typeof slotId !== "string" || !slotId || slotId === "skill" || !st || !validBanStats.has(st)) return;
+      const defVal = st === "pickup" ? 20 : st === "discovery" ? 300 : st === "crit" ? 50 : st === "haste" ? 40 : 0;
+      chestStopRules[slotId] = { stat: st, val: clampInt(val, defVal, 0, 9999) };
+    };
+    if (s.chestStopRules && typeof s.chestStopRules === "object") {
+      for (const [slotId, r] of Object.entries(s.chestStopRules)) if (r && typeof r === "object") addStop(slotId, r.stat, r.val);
+    }
+    for (const [slotId, r] of Object.entries(chestBanishSlots)) if (r.stat && !chestStopRules[slotId]) addStop(slotId, r.stat, r.val);
     return {
       selected,
       priority,
@@ -106,6 +116,7 @@
       chestTargets,
       chestPriority,
       chestBanishSlots,
+      chestStopRules,
       chestFocus: Boolean(s.chestFocus),
       chestMaxSingleReroll: clampInt(s.chestMaxSingleReroll, 2, 0, 5),
       chestMaxAllReroll: clampInt(s.chestMaxAllReroll, 1, 0, 3),
@@ -134,6 +145,7 @@
         sc.deitySkill ||
         Object.keys(sc.chestTargets || {}).length > 0 ||
         Object.keys(sc.chestBanishSlots || {}).length > 0 ||
+        Object.keys(sc.chestStopRules || {}).length > 0 ||
         Object.values(sc.chestPriority || {}).some((v) => v !== 1) ||
         sc.chestFocus
     );
@@ -402,7 +414,7 @@
     const all4Set = new Set([...script.priority, ...script.selected, ...script.avoid]);
     const maxSkills = Number(game?.maxSkills) || 4;
     const curSlots = Array.isArray(game?.slots) ? game.slots : [];
-    const slotsFull = curSlots.length >= maxSkills;
+    const slotsFull = curSlots.length >= Math.min(maxSkills, all4Set.size || 4);
 
     // 1. Banish ONLY starts after skill slots are full (4 slots full)
     if (slotsFull && typeof game?.banishCard === "function" && (game?.perksLeft?.banish || 0) > 0) {
@@ -632,9 +644,8 @@
     return pool[0];
   }
 
-  function isChestBanConditionMet(game, rule) {
-    if (!rule || !rule.enabled) return false;
-    if (!rule.stat) return true; // No stat threshold = banish immediately on refine (after 1st pick)
+  function isChestStatMet(game, rule) {
+    if (!rule || !rule.stat) return false;
     const st = game?.stats || {};
     let cur = 0;
     if (rule.stat === "pickup") {
@@ -657,6 +668,7 @@
     const hasChestCfg =
       Object.keys(script.chestTargets || {}).length > 0 ||
       Object.keys(script.chestBanishSlots || {}).length > 0 ||
+      Object.keys(script.chestStopRules || {}).length > 0 ||
       Object.values(script.chestPriority || {}).some((v) => v !== 1) ||
       script.chestFocus;
     if (state.pickStrategy === "vanilla" && !hasChestCfg) return null;
@@ -672,18 +684,21 @@
       const tgt = script.chestTargets?.[c.slot];
       return Boolean(tgt && c.item === tgt);
     };
+    const stopMet = (c) => Boolean(c && isChestStatMet(game, script.chestStopRules?.[c.slot]));
+    // Ban enabled on this slot, card is a refine/duplicate, and (no threshold or threshold reached)
     const shouldBanAfterPick = (c) => {
       if (!c || !isEquippedMatch(c)) return false;
-      const rule = script.chestBanishSlots?.[c.slot];
-      return isChestBanConditionMet(game, rule);
+      if (!script.chestBanishSlots?.[c.slot]?.enabled) return false;
+      return !script.chestStopRules?.[c.slot] || stopMet(c);
     };
+    const isBlocked = (c) => shouldBanAfterPick(c) || stopMet(c);
 
     // 0. Banish-after-pick: if already equipped and stat threshold is met, banish refine card & replace
     if (typeof game?.banishChestCard === "function" && (game?.perksLeft?.banish || 0) > 0) {
       let banGuard = 0;
       while ((game.perksLeft?.banish || 0) > 0 && banGuard < 3 && choices.length > 0) {
         banGuard++;
-        const banIdx = choices.findIndex((c) => shouldBanAfterPick(c));
+        const banIdx = choices.findIndex((c) => shouldBanAfterPick(c) && isEquippedMatch(c));
         if (banIdx < 0) break;
         let rep = null;
         try {
@@ -709,7 +724,7 @@
       }
     }
 
-    const isDirectHit = (c) => !shouldBanAfterPick(c) && (isTargetMatch(c) || isEquippedMatch(c));
+    const isDirectHit = (c) => !isBlocked(c) && (isTargetMatch(c) || isEquippedMatch(c));
 
     const findTargetEmptyIdx = () =>
       choices.findIndex((c) => {
@@ -727,13 +742,15 @@
     const reserve = Math.max(0, Number(script.rerollReserve) || 0);
 
     // Chest decision loop: (1) hit/refine -> take, (2) targeted empty slot -> single reroll, (3) all reroll if single unavailable/exhausted
-    while (!choices.some(isDirectHit)) {
+    while (true) {
       const emptyTargetIdx = findTargetEmptyIdx();
       const canSingle =
         emptyTargetIdx >= 0 &&
         singleUsed < maxSingle &&
         typeof game?.rerollChestCard === "function" &&
         (game?.perksLeft?.reroll_card || 0) > reserve;
+
+      if (!canSingle && choices.some(isDirectHit)) break;
 
       if (canSingle) {
         let rep = null;
@@ -749,6 +766,8 @@
           continue;
         }
       }
+
+      if (choices.some(isDirectHit)) break;
 
       if (
         allUsed < maxAll &&
@@ -786,9 +805,9 @@
       const tgt = script.chestTargets?.[c.slot];
       const eq = equippedSlots?.get?.(c.slot);
       const pri = Number(script.chestPriority?.[c.slot]) || 1;
-      const skipBan = shouldBanAfterPick(c);
+      const skipBan = isBlocked(c);
 
-      if (skipBan) sc -= 30000; // Cannot banish (perksLeft.banish == 0): avoid picking
+      if (skipBan) sc -= 40000; // Threshold reached / cannot banish: avoid picking
       if (game?.focusedItems?.has?.(c.item)) sc += 50000;
       sc += (6 - Math.max(1, Math.min(5, pri))) * 4000; // 1 = +20000 ... 5 = +4000; all-1 ties fall through to quality
       if (!skipBan && isTargetMatch(c)) sc += 25000;
@@ -1785,7 +1804,7 @@
             updateScript((nx) => {
               if (!nx.chestBanishSlots) nx.chestBanishSlots = {};
               if (banChk.checked) {
-                nx.chestBanishSlots[sl.id] = { enabled: true, stat: banRule.stat || "", val: banRule.val || 0 };
+                nx.chestBanishSlots[sl.id] = { enabled: true, stat: "", val: 0 };
               } else {
                 delete nx.chestBanishSlots[sl.id];
               }
@@ -1802,7 +1821,8 @@
           topLine.appendChild(banLbl);
           wrap.appendChild(topLine);
 
-          if (banRule.enabled) {
+          {
+            const stopRule = script.chestStopRules?.[sl.id] || { stat: "", val: 0 };
             const condLine = document.createElement("div");
             condLine.className = "ro-ap-slot-cond";
             const stSel = document.createElement("select");
@@ -1813,28 +1833,35 @@
               o.textContent = label;
               stSel.appendChild(o);
             }
-            stSel.value = banRule.stat || "";
+            stSel.value = stopRule.stat || "";
             const valInp = document.createElement("input");
             valInp.type = "number";
             valInp.min = "0";
             valInp.max = "9999";
             valInp.className = "ro-ap-num";
-            valInp.value = String(banRule.val || 0);
+            valInp.value = String(stopRule.val || 0);
             valInp.style.display = stSel.value ? "inline-block" : "none";
 
             stSel.onchange = () => {
               const st = stSel.value;
               const defV = st === "pickup" ? 20 : st === "discovery" ? 300 : st === "crit" ? 50 : st === "haste" ? 40 : 0;
               updateScript((nx) => {
-                nx.chestBanishSlots[sl.id] = { enabled: true, stat: st, val: defV };
+                if (!nx.chestStopRules) nx.chestStopRules = {};
+                if (st) nx.chestStopRules[sl.id] = { stat: st, val: defV };
+                else delete nx.chestStopRules[sl.id];
               });
             };
             valInp.onchange = () => {
               updateScript((nx) => {
-                nx.chestBanishSlots[sl.id] = { enabled: true, stat: stSel.value, val: Number(valInp.value) || 0 };
+                if (!nx.chestStopRules) nx.chestStopRules = {};
+                if (stSel.value) nx.chestStopRules[sl.id] = { stat: stSel.value, val: Number(valInp.value) || 0 };
               }, false);
             };
 
+            const condLbl = document.createElement("span");
+            condLbl.style.cssText = "font-size:11px;color:#ffd9a0;white-space:nowrap;";
+            condLbl.textContent = tl("到達數值後不再選取：", "Stop picking at:", "到達後は選ばない：");
+            condLine.appendChild(condLbl);
             condLine.appendChild(stSel);
             condLine.appendChild(valInp);
             wrap.appendChild(condLine);
