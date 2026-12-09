@@ -27,6 +27,7 @@
     bellGuide: true,
     showPickupRing: false,
     showAttackRing: false,
+    seenChangelogVer: "",
   };
 
   const FAB_ICONS = ["⚙️", "🧰", "🛠️", "⚡", "🍀"];
@@ -128,6 +129,7 @@
         bellGuide: p.bellGuide !== undefined ? Boolean(p.bellGuide) : true,
         showPickupRing: Boolean(p.showPickupRing),
         showAttackRing: Boolean(p.showAttackRing),
+        seenChangelogVer: typeof p.seenChangelogVer === "string" ? p.seenChangelogVer : "",
       };
     } catch {
       return { ...defaultState };
@@ -783,13 +785,20 @@
   function openEnchanterModal(ctx) {
     const core = window.__roEnchanterCore;
     if (!ctx || !core) {
-      alert("附魔核心尚未載入，請重新整理頁面後再試。");
+      alert(tl("附魔核心尚未載入，請重新整理頁面後再試。", "Enchanter core not loaded yet. Please refresh and try again.", "エンチャント機能がまだ読み込まれていません。ページを再読み込みしてください。"));
       return;
     }
 
     const BASE_SLOT_COST = { 1: 50, 2: 120, 3: 250 };
     const BASE_SKILL_COST = { 1: 80, 2: 180, 3: 350 };
-    const QUALITY_NAMES = ["普通", "優良", "稀有", "史詩", "傳說", "Relic"];
+    const QUALITY_NAMES = [
+      tl("普通", "Common", "一般"),
+      tl("優良", "Uncommon", "上質"),
+      tl("稀有", "Rare", "希少"),
+      tl("史詩", "Epic", "エピック"),
+      tl("傳說", "Legendary", "レジェンド"),
+      "Relic",
+    ];
     const QUALITY_COLORS = ["#e6ecf7", "#5be37b", "#59b3ff", "#c77dff", "#ffb84d", "#ff6b6b"];
 
     let oldModal = document.getElementById("ro-ench-modal");
@@ -891,9 +900,9 @@
     modal.innerHTML = `
       <div id="ro-ench-box">
         <div id="ro-ench-head">
-          <h3>附魔重鑄師 · 詞條重鑄</h3>
+          <h3>${tl("附魔重鑄師 · 詞條重鑄", "Enchanter · Affix Reforge", "エンチャント職人 · 再鋳造")}</h3>
           <span id="ro-ench-kafra"></span>
-          <button id="ro-ench-close" type="button">關閉 (ESC)</button>
+          <button id="ro-ench-close" type="button">${tl("關閉 (ESC)", "Close (ESC)", "閉じる (ESC)")}</button>
         </div>
         <div id="ro-ench-body">
           <div id="ro-ench-list"></div>
@@ -946,7 +955,7 @@
     const render = () => {
       const acc = ctx.getAccount();
       const kafra = Math.max(0, Math.round(acc.kafra || 0));
-      modal.querySelector("#ro-ench-kafra").innerHTML = `卡普拉點數：<b>${kafra.toLocaleString()}</b>`;
+      modal.querySelector("#ro-ench-kafra").innerHTML = `${tl("卡普拉點數：", "Kafra Points: ", "カプラポイント: ")}<b>${kafra.toLocaleString()}</b>`;
 
       const list = getEligible(acc);
       const listEl = modal.querySelector("#ro-ench-list");
@@ -954,8 +963,8 @@
       const equippedSet = new Set(Object.values(ctx.char?.equipped || {}).filter(Boolean));
 
       if (!list.length) {
-        listEl.innerHTML = `<div style="color:#9aa8c7;font-size:13px;padding:10px;">背包中沒有可重鑄的裝備（需為傳說以上且帶有技能／普攻詞條）。</div>`;
-        detailEl.innerHTML = `<div style="color:#9aa8c7;font-size:13px;">請先取得傳說（Legendary）或 Relic 裝備後再來重鑄。</div>`;
+        listEl.innerHTML = `<div style="color:#9aa8c7;font-size:13px;padding:10px;">${tl("背包中沒有可重鑄的裝備（需為傳說以上且帶有技能／普攻詞條）。", "No eligible gear (requires Legendary+ with a skill/basic affix).", "再鋳造できる装備がありません（レジェンド以上かつスキル系OP必須）。")}</div>`;
+        detailEl.innerHTML = `<div style="color:#9aa8c7;font-size:13px;">${tl("請先取得傳說（Legendary）或 Relic 裝備後再來重鑄。", "Obtain Legendary or Relic gear first to reforge.", "レジェンドまたはRelic装備を入手してからお試しください。")}</div>`;
         return;
       }
 
@@ -974,12 +983,12 @@
           <span class="nm" style="color:${QUALITY_COLORS[q]}">${ctx.itemName(it)}</span>
           <span class="meta">
             <span>T${tier} · ${QUALITY_NAMES[q]}</span>
-            ${equippedSet.has(it.uid) ? `<span class="ro-ench-tag">裝備中</span>` : ""}
-            ${it.enchantCount ? `<span>已洗 ${it.enchantCount} 次</span>` : ""}
+            ${equippedSet.has(it.uid) ? `<span class="ro-ench-tag">${tl("裝備中", "Equipped", "装備中")}</span>` : ""}
+            ${it.enchantCount ? `<span>${tl(`已洗 ${it.enchantCount} 次`, `Reforged ${it.enchantCount}x`, `再鋳造 ${it.enchantCount}回`)}</span>` : ""}
           </span>
         `;
         btn.onclick = () => {
-          if (pendingChoice && !confirm("目前有尚未選擇的新詞條，切換裝備將保留原詞條，確定嗎？")) return;
+          if (pendingChoice && !confirm(tl("目前有尚未選擇的新詞條，切換裝備將保留原詞條，確定嗎？", "Discard pending new affix and keep original?", "未選択の新オプションを破棄して元の効果を維持しますか？"))) return;
           pendingChoice = null;
           selectedUid = it.uid;
           render();
@@ -1002,12 +1011,16 @@
           <div>
             <div style="font-size:15px;font-weight:800;color:${QUALITY_COLORS[item.quality ?? 4]}">${ctx.itemName(item)}</div>
             <div style="font-size:12px;color:#9aa8c7;margin-top:2px;">
-              Tier ${tier} · 已重鑄 ${item.enchantCount || 0} 次（費用遞增上限 3 倍）
+              Tier ${tier} · ${tl(`已重鑄 ${item.enchantCount || 0} 次（費用遞增上限 3 倍）`, `Reforged ${item.enchantCount || 0}x (cost caps at 3x)`, `再鋳造 ${item.enchantCount || 0}回（費用上限3倍）`)}
             </div>
           </div>
         </div>
         <div style="font-size:12px;color:#aab7d4;">
-          規則：前 1～4 條僅可擇 <b>1 格</b> 重洗（選定後鎖定該格）；第 5 條技能／普攻詞條可獨立重洗。
+          ${tl(
+            "規則：前 1～4 條僅可擇 <b>1 格</b> 重洗（選定後鎖定該格）；第 5 條技能／普攻詞條可獨立重洗。",
+            "Rule: Pick only <b>1 slot</b> among affixes 1–4 (locked once chosen); slot 5 (skill/basic) rerolls independently.",
+            "ルール：1〜4枠は<b>1枠のみ</b>選択して再鋳造可能（選択後は固定）；5枠目のスキル系は独立して再鋳造できます。"
+          )}
         </div>
       `;
 
@@ -1018,9 +1031,9 @@
           const disabled = !!pendingChoice || kafra < skillCost;
           html += `
             <div class="ro-ench-row skill">
-              <div><b>[技能]</b> ${text}</div>
+              <div><b>[${tl("技能", "Skill", "スキル")}]</b> ${text}</div>
               <button class="ro-ench-btn" data-act="reroll" data-idx="${idx}" ${disabled ? "disabled" : ""}>
-                重洗技能 (${skillCost} 點)
+                ${tl(`重洗技能 (${skillCost} 點)`, `Reroll Skill (${skillCost})`, `スキル再鋳造 (${skillCost})`)}
               </button>
             </div>
           `;
@@ -1028,13 +1041,13 @@
           const isOtherLocked = lockedSlot !== null && lockedSlot !== idx;
           const disabled = !!pendingChoice || isOtherLocked || kafra < slotCost;
           const label = isOtherLocked
-            ? "已鎖定"
+            ? tl("已鎖定", "Locked", "固定中")
             : lockedSlot === idx
-              ? `重洗此格 (${slotCost} 點)`
-              : `選定並重洗 (${slotCost} 點)`;
+              ? tl(`重洗此格 (${slotCost} 點)`, `Reroll (${slotCost})`, `再鋳造 (${slotCost})`)
+              : tl(`選定並重洗 (${slotCost} 點)`, `Select & Reroll (${slotCost})`, `選択して再鋳造 (${slotCost})`);
           html += `
             <div class="ro-ench-row ${isOtherLocked ? "locked" : ""}">
-              <div><b>[詞條 ${idx + 1}]</b> ${lockedSlot === idx ? "🔧 " : ""}${text}</div>
+              <div><b>[${tl(`詞條 ${idx + 1}`, `Affix ${idx + 1}`, `効果 ${idx + 1}`)}]</b> ${lockedSlot === idx ? "🔧 " : ""}${text}</div>
               <button class="ro-ench-btn" data-act="reroll" data-idx="${idx}" ${disabled ? "disabled" : ""}>
                 ${label}
               </button>
@@ -1048,20 +1061,20 @@
         const newTxt = core.formatAffix(pendingChoice.newAffix, rMult);
         html += `
           <div id="ro-ench-cmp">
-            <div style="font-size:13px;font-weight:800;color:#ffe39b;">請選擇要保留原本詞條或套用新詞條：</div>
+            <div style="font-size:13px;font-weight:800;color:#ffe39b;">${tl("請選擇要保留原本詞條或套用新詞條：", "Choose to keep original or apply new affix:", "元の効果を残すか新しい効果を適用するか選択：")}</div>
             <div class="ro-ench-cmp-grid">
               <div class="ro-ench-cmp-box">
-                <small>原詞條</small>
+                <small>${tl("原詞條", "Original", "元の効果")}</small>
                 <div>${oldTxt}</div>
               </div>
               <div class="ro-ench-cmp-box" style="border-color:rgba(91,227,123,0.45);">
-                <small style="color:#7df298;">新洗出詞條</small>
+                <small style="color:#7df298;">${tl("新洗出詞條", "New Affix", "新しい効果")}</small>
                 <div style="color:#b8ffcc;font-weight:700;">${newTxt}</div>
               </div>
             </div>
             <div style="display:flex;gap:10px;justify-content:flex-end;">
-              <button class="ro-ench-btn keep" id="ro-ench-keep" type="button">保留原詞條</button>
-              <button class="ro-ench-btn apply" id="ro-ench-apply" type="button">套用新詞條</button>
+              <button class="ro-ench-btn keep" id="ro-ench-keep" type="button">${tl("保留原詞條", "Keep Original", "元の効果を残す")}</button>
+              <button class="ro-ench-btn apply" id="ro-ench-apply" type="button">${tl("套用新詞條", "Apply New", "新しい効果を適用")}</button>
             </div>
           </div>
         `;
@@ -1246,6 +1259,20 @@
         cursor: pointer;
         box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
         backdrop-filter: blur(6px);
+        position: relative;
+      }
+      #ro-tb-fab-dot {
+        position: absolute;
+        top: -3px;
+        right: -3px;
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: #ff3b30;
+        border: 1.5px solid #fff;
+        box-shadow: 0 0 6px rgba(255, 59, 48, 0.85);
+        pointer-events: none;
+        display: none;
       }
       #ro-tb-fab.icon-only {
         width: 34px;
@@ -1439,6 +1466,7 @@
       <button id="ro-tb-fab" type="button">
         <span id="ro-tb-fab-label">⚙️ 工具箱</span>
         <span id="ro-tb-badge" class="off">原版</span>
+        <span id="ro-tb-fab-dot"></span>
       </button>
     `;
     document.body.appendChild(root);
@@ -1577,7 +1605,7 @@
         </div>
 
         <div class="ro-tb-sec">
-          <h4><span>📜 版本更新內容</span><span id="ro-tb-news-ver" style="color:#ffe39a;">v1.18</span></h4>
+          <h4><span>📜 版本更新內容</span><span id="ro-tb-news-ver" style="color:#ffe39a;">v1.19</span></h4>
           <div class="ro-tb-grid" id="ro-tb-news-tabs" style="margin-bottom:8px;"></div>
           <div id="ro-tb-news-body" style="background:rgba(12,15,24,0.72);color:#f3efe6;border:1px solid rgba(255,255,255,0.12);border-radius:8px;padding:8px 10px;font-size:11.5px;line-height:1.55;max-height:170px;overflow-y:auto;"></div>
         </div>
@@ -1591,6 +1619,14 @@
     document.body.appendChild(modal);
 
     const TOOLBOX_CHANGELOG = [
+      {
+        ver: "v1.19",
+        date: "2026-12-09",
+        items: [
+          ["新增", "普隆德拉廣場新增「附魔重鑄師」NPC：消耗卡普拉點數即可重鑄傳說以上含技能詞條裝備的屬性或技能詞條，支援二選一保留防洗爛，並支援繁中／English／日本語三語系介面。", "Added Enchanter NPC in Prontera Plaza: spend Kafra Points to reforge affixes or skill effects on Legendary+ gear with keep-or-apply protection and trilingual UI.", "プロンテラ広場に「エンチャント職人」NPCを追加：カプラポイントでレジェンド以上の装備効果・スキル効果を再鋳造でき、結果の選択保存と3言語表示に対応。"],
+          ["新增", "工具箱按鈕新增「未讀更新紅點提示」：有新版本更新時右上角會亮起紅點，點開工具箱後自動消除。", "Added unread update red dot on the Toolbox button; clears automatically once opened.", "ツール箱ボタンに新着更新の赤い通知ドットを追加（開くと自動で消えます）。"],
+        ],
+      },
       {
         ver: "v1.18",
         date: "2026-12-08",
@@ -1864,8 +1900,13 @@
 
       const fabBtn = document.getElementById("ro-tb-fab");
       const fabLabel = document.getElementById("ro-tb-fab-label");
+      const fabDot = document.getElementById("ro-tb-fab-dot");
       fabBtn.classList.toggle("icon-only", state.fabIconOnly);
       fabLabel.textContent = state.fabIconOnly ? state.fabIcon : `${state.fabIcon} 工具箱`;
+      if (fabDot) {
+        const latestVer = TOOLBOX_CHANGELOG[0]?.ver || "";
+        fabDot.style.display = latestVer && state.seenChangelogVer !== latestVer ? "block" : "none";
+      }
 
       root.className = `pos-${state.fabPos}`;
       if (!state.showCombatStats) hudEl.style.display = "none";
@@ -2056,6 +2097,11 @@
 
     const openModal = () => {
       modalOpen = true;
+      const latestVer = TOOLBOX_CHANGELOG[0]?.ver || "";
+      if (latestVer && state.seenChangelogVer !== latestVer) {
+        state.seenChangelogVer = latestVer;
+        saveState();
+      }
       refreshUI();
       modal.classList.add("open");
     };
