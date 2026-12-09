@@ -259,6 +259,10 @@
     return "en";
   }
 
+  function esc(v) {
+    return String(v ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+  }
+
   function tl(zh, en, ja) {
     const k = getLangKey();
     return k === "zh-TW" ? zh : k === "ja" ? ja : en;
@@ -2020,7 +2024,7 @@
     setText("ro-ap-script-clear", tl("🗑️ 清空此職", "🗑️ Clear Class", "🗑️ 初期化"));
 
     setChkLabel("ro-ap-autopick", tl("<b>自動選技</b>（升級不暫停，依下方策略／職業腳本自動選）", "<b>Auto-Pick Skills</b> (no pause, uses script/strategy below)", "<b>自動スキル選択</b>（一時停止せず下のスクリプトで選択）"));
-    setChkLabel("ro-ap-autochest", tl("<b>自動開寶箱</b>（開箱不暫停，依下方 6 槽位腳本自動選）", "<b>Auto-Open Chests</b> (no pause, uses 6-slot script below)", "<b>自動宝箱</b>（一時停止せず下の6枠設定で選択）"));
+    setChkLabel("ro-ap-autochest", tl("<b>自動開寶箱</b>（開箱不暫停，依下方 5 槽位腳本自動選）", "<b>Auto-Open Chests</b> (no pause, uses 5-slot script below)", "<b>自動宝箱</b>（一時停止せず下の5枠設定で選択）"));
     setChkLabel("ro-ap-autodeity", tl("<b>自動選神明（依職業腳本 ★優先順位）</b>", "<b>Auto-Pick Deity (follows ★priority)</b>", "<b>Deity自動選択（★優先順）</b>"));
     setChkLabel("ro-ap-popuppick", tl("<b>彈窗再自動選</b>（先顯示選卡視窗約 0.8 秒再選，方便確認腳本）", "<b>Popup Then Auto-Pick</b> (shows cards ~0.8s before picking)", "<b>ポップアップ後に自動選択</b>（約0.8秒表示後に選択）"));
     setChkLabel("ro-ap-autobell", tl("<b>月夜貓大鐘自動進安全圈</b>（被封印時先靠近封印小王，解封即進圈）", "<b>Moonlight Bell Auto-Safe Zone</b> (approaches seal boss if sealed)", "<b>月夜猫の鐘 自動安全圏</b>（封印時はボスへ接近）"));
