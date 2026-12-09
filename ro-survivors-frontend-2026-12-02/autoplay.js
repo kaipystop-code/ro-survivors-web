@@ -1,55 +1,126 @@
 (() => {
   const STORAGE_KEY = "ro-survivors.autoplay.v1";
 
+  const ASPECT_DEFS = [
+    { key: "dmg", zh: "傷害", en: "DMG", ja: "ダメ" },
+    { key: "cd", zh: "冷卻", en: "CDR", ja: "CT短縮" },
+    { key: "count", zh: "數量", en: "Qty", ja: "数" },
+    { key: "targets", zh: "目標", en: "Targets", ja: "対象" },
+    { key: "area", zh: "範圍", en: "Area", ja: "範囲" },
+    { key: "pierce", zh: "貫穿", en: "Pierce", ja: "貫通" },
+    { key: "duration", zh: "持續", en: "Dur", ja: "持続" },
+    { key: "effect", zh: "特效", en: "Effect", ja: "効果" },
+  ];
+  const VALID_ASPECTS = new Set(ASPECT_DEFS.map((a) => a.key));
+
+  const QUALITY_COLORS = ["#eef3ff", "#7ee2a8", "#6eb5ff", "#c78cff", "#ffd573", "#ff7b6b"];
+
   const defaultState = {
     enabled: false,
     mode: "all", // "all" | "win"
     delaySec: 3, // 1 | 3 | 5 | 10
     maxRuns: 0, // 0 = unlimited, or 10 | 30 | 50 | 100
     maxLosses: 3, // 0 = disabled, or 1 | 3 | 5
+    maxMinutes: 0, // 0 = unlimited, or 15 | 30 | 60 | 120
+    vibrateOnCard: true,
+    stopOnCard: false,
+    stopLowBattery: true,
     autoPick: true,
     autoChest: true,
     autoDeity: true,
+    pickStrategy: "balanced", // "vanilla" | "balanced" | "dps" | "survive"
+    classScripts: {}, // { [classId]: { priority: string[], avoid: string[], aspects: string[] } }
+    autoBell: true,
+    autoPickup: true,
+    pickMeat: true,
+    pickMagnet: true,
+    pickChest: true,
     wakeLock: true,
     fabPos: "bl", // "bl" | "br2" | "br" | "tr" | "tl" | "tc"
     fabIconOnly: false,
   };
 
+  function sanitizeScript(raw) {
+    const s = raw && typeof raw === "object" ? raw : {};
+    const priority = Array.isArray(s.priority) ? [...new Set(s.priority.filter((x) => typeof x === "string" && x))] : [];
+    const priSet = new Set(priority);
+    const avoid = Array.isArray(s.avoid)
+      ? [...new Set(s.avoid.filter((x) => typeof x === "string" && x && !priSet.has(x)))]
+      : [];
+    const aspects = Array.isArray(s.aspects)
+      ? [...new Set(s.aspects.filter((x) => VALID_ASPECTS.has(x)))]
+      : [];
+    return { priority, avoid, aspects };
+  }
+
   function loadState() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return { ...defaultState };
+      if (!raw) return { ...defaultState, classScripts: {} };
       const p = JSON.parse(raw);
+      const scripts = {};
+      if (p.classScripts && typeof p.classScripts === "object") {
+        for (const [cid, val] of Object.entries(p.classScripts)) {
+          if (typeof cid === "string" && cid) scripts[cid] = sanitizeScript(val);
+        }
+      }
       return {
         enabled: Boolean(p.enabled),
         mode: p.mode === "win" ? "win" : "all",
         delaySec: [1, 3, 5, 10].includes(Number(p.delaySec)) ? Number(p.delaySec) : 3,
         maxRuns: [0, 10, 30, 50, 100].includes(Number(p.maxRuns)) ? Number(p.maxRuns) : 0,
         maxLosses: [0, 1, 3, 5].includes(Number(p.maxLosses)) ? Number(p.maxLosses) : 3,
+        maxMinutes: [0, 15, 30, 60, 120].includes(Number(p.maxMinutes)) ? Number(p.maxMinutes) : 0,
+        vibrateOnCard: p.vibrateOnCard !== undefined ? Boolean(p.vibrateOnCard) : true,
+        stopOnCard: Boolean(p.stopOnCard),
+        stopLowBattery: p.stopLowBattery !== undefined ? Boolean(p.stopLowBattery) : true,
         autoPick: p.autoPick !== undefined ? Boolean(p.autoPick) : true,
         autoChest: p.autoChest !== undefined ? Boolean(p.autoChest) : true,
         autoDeity: p.autoDeity !== undefined ? Boolean(p.autoDeity) : true,
+        pickStrategy: ["vanilla", "balanced", "dps", "survive"].includes(p.pickStrategy) ? p.pickStrategy : "balanced",
+        classScripts: scripts,
+        autoBell: p.autoBell !== undefined ? Boolean(p.autoBell) : true,
+        autoPickup: p.autoPickup !== undefined ? Boolean(p.autoPickup) : true,
+        pickMeat: p.pickMeat !== undefined ? Boolean(p.pickMeat) : true,
+        pickMagnet: p.pickMagnet !== undefined ? Boolean(p.pickMagnet) : true,
+        pickChest: p.pickChest !== undefined ? Boolean(p.pickChest) : true,
         wakeLock: p.wakeLock !== undefined ? Boolean(p.wakeLock) : true,
         fabPos: ["bl", "br2", "br", "tr", "tl", "tc"].includes(p.fabPos) ? p.fabPos : "bl",
         fabIconOnly: Boolean(p.fabIconOnly),
       };
     } catch {
-      return { ...defaultState };
+      return { ...defaultState, classScripts: {} };
     }
   }
 
   let state = loadState();
   let bridge = null;
   let modalOpen = false;
+  let saverOpen = false;
   let lastStageInfo = null;
+  let lastGameRef = null;
+  let activeBell = null;
+  let selectedClassId = null;
+
   let countdownTimer = null;
   let countdownLeftMs = 0;
   let countdownTotalMs = 0;
   let countdownStageLabel = "";
   let waitingRestartEnable = false;
+
   let wakeSentinel = null;
+  let batteryRef = null;
+  let toastTimer = null;
+  let saverTickTimer = null;
+  let saverShiftPhase = 0;
+
+  let lastMoveDecisionAt = 0;
+  let manualOverrideUntil = 0;
+  let lastMoveTarget = null;
+  let moveStatusText = "";
 
   const session = {
+    startedAt: state.enabled ? Date.now() : 0,
     runs: 0,
     wins: 0,
     losses: 0,
@@ -57,6 +128,7 @@
     loot: 0,
     cards: 0,
     eggs: 0,
+    lootLog: new Map(), // key -> { type, name, q, count }
     lastStatus: "",
   };
 
@@ -89,9 +161,51 @@
     return k === "zh-TW" ? zh : k === "ja" ? ja : en;
   }
 
+  function vibe(pattern) {
+    try {
+      if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+        navigator.vibrate(pattern);
+      }
+    } catch {}
+  }
+
+  function initBattery() {
+    try {
+      if (typeof navigator !== "undefined" && typeof navigator.getBattery === "function") {
+        navigator.getBattery().then((bat) => {
+          batteryRef = bat;
+        }).catch(() => {});
+      }
+    } catch {}
+  }
+  initBattery();
+
+  function getBatteryPct() {
+    if (!batteryRef || !Number.isFinite(batteryRef.level)) return null;
+    return Math.round(batteryRef.level * 100);
+  }
+
+  function isLowBattery() {
+    if (!batteryRef || !Number.isFinite(batteryRef.level)) return false;
+    return !batteryRef.charging && batteryRef.level <= 0.2;
+  }
+
+  function getTimeLeftMs() {
+    if (!state.enabled || state.maxMinutes <= 0 || !session.startedAt) return null;
+    const limitMs = state.maxMinutes * 60 * 1000;
+    return Math.max(0, limitMs - (Date.now() - session.startedAt));
+  }
+
+  function formatMMSS(sec) {
+    const s = Math.max(0, Math.floor(Number(sec) || 0));
+    const m = Math.floor(s / 60);
+    const r = s % 60;
+    return `${String(m).padStart(2, "0")}:${String(r).padStart(2, "0")}`;
+  }
+
   async function syncWakeLock() {
     if (!("wakeLock" in navigator) || !navigator.wakeLock?.request) return;
-    const want = state.enabled && state.wakeLock && document.visibilityState === "visible";
+    const want = (state.enabled || saverOpen) && state.wakeLock && document.visibilityState === "visible";
     if (want) {
       if (wakeSentinel && !wakeSentinel.released) return;
       try {
@@ -114,6 +228,326 @@
     void syncWakeLock();
   });
 
+  function showToast(text) {
+    if (!toastEl) return;
+    toastEl.textContent = text;
+    toastEl.classList.add("show");
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      toastEl && toastEl.classList.remove("show");
+    }, 2000);
+  }
+
+  function addLootLogEntry(type, name, q = 0) {
+    if (!name) return;
+    const key = `${type}|${q}|${name}`;
+    const prev = session.lootLog.get(key);
+    if (prev) prev.count++;
+    else session.lootLog.set(key, { type, name, q: Number(q) || 0, count: 1 });
+  }
+
+  // ==================== Smart Skill & Chest Picker (Item 4) ====================
+  function getClassScript(classId) {
+    if (!classId || !state.classScripts[classId]) {
+      return { priority: [], avoid: [], aspects: [] };
+    }
+    return state.classScripts[classId];
+  }
+
+  function setClassScript(classId, script) {
+    if (!classId) return;
+    const clean = sanitizeScript(script);
+    if (!clean.priority.length && !clean.avoid.length && !clean.aspects.length) {
+      delete state.classScripts[classId];
+    } else {
+      state.classScripts[classId] = clean;
+    }
+    saveState();
+  }
+
+  function scoreUpgradeAspects(upgrade, prefAspects, strategy) {
+    if (!upgrade) return 0;
+    const parts = Array.isArray(upgrade.parts) ? upgrade.parts : [upgrade];
+    let score = 0;
+    const stratWeights =
+      strategy === "dps"
+        ? { dmg: 110, targets: 120, count: 115, cd: 105, area: 85, pierce: 95, effect: 70, duration: 55, speed: 50, range: 45 }
+        : strategy === "survive"
+          ? { cd: 95, area: 95, duration: 85, effect: 85, targets: 80, count: 75, dmg: 70, range: 65, pierce: 60, speed: 45 }
+          : { targets: 100, count: 100, cd: 95, dmg: 90, area: 85, pierce: 80, effect: 70, duration: 60, range: 50, speed: 45 };
+
+    for (const part of parts) {
+      const asp = part?.aspect;
+      if (!asp) continue;
+      if (prefAspects.includes(asp)) score += 280;
+      score += stratWeights[asp] || 30;
+    }
+    if (parts.length >= 2) score += 160; // Dual-stat legendary upgrade bonus
+    return score;
+  }
+
+  function pickLevelCard(game, choices) {
+    if (!state.enabled || !Array.isArray(choices) || choices.length === 0) return null;
+    const classId = game?.classDef?.id || "";
+    const script = getClassScript(classId);
+    const hasScript = script.priority.length > 0 || script.avoid.length > 0 || script.aspects.length > 0;
+    if (state.pickStrategy === "vanilla" && !hasScript) return null;
+
+    const strat = state.pickStrategy === "vanilla" ? "balanced" : state.pickStrategy;
+    const hpRatio = game?.stats?.maxHp ? (Number(game.hp) || 0) / Number(game.stats.maxHp) : 1;
+
+    let best = choices[0];
+    let bestScore = -Infinity;
+
+    for (const c of choices) {
+      let sc = 0;
+
+      // 1. Respect in-game Focus
+      if (game?.focused?.has?.(c.id)) sc += 10000;
+
+      // 2. Per-class script avoid / priority
+      if (script.avoid.includes(c.id)) sc -= 5000;
+      const priIdx = script.priority.indexOf(c.id);
+      if (priIdx >= 0) {
+        sc += 1400 - priIdx * 65;
+        if (c.isNew) sc += 180; // Unlock prioritized skill ASAP
+      }
+
+      // 3. Potion handling
+      if (c.id === "potion") {
+        const healThresh = strat === "survive" ? 0.75 : 0.55;
+        sc += hpRatio < healThresh ? 950 : -450;
+      } else {
+        // 4. Rarity bonus
+        sc += (Number(c.rarity) || 0) * 95;
+
+        // 5. Weapon vs passive & aspect preference
+        const kind = bridge?.skillKind?.(c.id) || (c.upgrade ? "weapon" : "passive");
+        if (c.upgrade) {
+          sc += scoreUpgradeAspects(c.upgrade, script.aspects, strat);
+        } else if (c.isNew) {
+          if (kind === "weapon") sc += strat === "dps" ? 130 : strat === "survive" ? 75 : 100;
+          else sc += strat === "survive" ? 120 : 60;
+        } else {
+          // Existing passive rank-up
+          const idLow = String(c.id || "").toLowerCase();
+          const isDefPassive = /hp|vit|def|armor|flee|regen|heal|lifesteal|leech|guard|angelus|kyrie|energy_coat|endure|shield/.test(idLow);
+          const isAtkPassive = /atk|matk|crit|haste|cd|double|pierce|area|reach|proj|power|mastery|owl|vulture|conc/.test(idLow);
+          if (strat === "survive" && isDefPassive) sc += 210;
+          else if (strat === "dps" && isAtkPassive) sc += 180;
+          else if (strat === "balanced" && (isDefPassive || isAtkPassive)) sc += 110;
+          else sc += 65;
+        }
+      }
+
+      // Slight deterministic-ish tie-breaker preferring higher rank investment
+      sc += Math.min(30, (Number(c.rank) || 0) * 2);
+
+      if (sc > bestScore) {
+        bestScore = sc;
+        best = c;
+      }
+    }
+    return best;
+  }
+
+  function pickDeity(game, candidates) {
+    if (!Array.isArray(candidates) || candidates.length === 0) return null;
+    const classId = game?.classDef?.id || "";
+    const script = getClassScript(classId);
+
+    // 1. Prefer highest priority in class script
+    for (const pid of script.priority) {
+      if (candidates.includes(pid)) return pid;
+    }
+    // 2. Skip avoided skills if possible
+    const allowed = candidates.filter((id) => !script.avoid.includes(id));
+    const pool = allowed.length ? allowed : candidates;
+
+    // 3. Pick highest-ranked equipped weapon among pool
+    if (Array.isArray(game?.weapons)) {
+      let bestId = pool[0];
+      let bestRank = -1;
+      for (const id of pool) {
+        const w = game.weapons.find((x) => x && x.id === id);
+        const rk = Number(w?.rank) || 0;
+        if (rk > bestRank) {
+          bestRank = rk;
+          bestId = id;
+        }
+      }
+      return bestId;
+    }
+    return pool[0];
+  }
+
+  function pickChestCard(game, choices) {
+    if (!state.enabled || state.pickStrategy === "vanilla" || !Array.isArray(choices) || choices.length === 0) {
+      return null;
+    }
+    let best = choices[0];
+    let bestScore = -Infinity;
+    for (const c of choices) {
+      let sc = 0;
+      if (game?.focusedItems?.has?.(c.item)) sc += 10000;
+      sc += (Number(c.quality) || 0) * 220;
+      if ((Number(c.refine) || 0) > 0) sc += 140 + Math.min(100, Number(c.refine) * 20);
+      if (c.slot === "deity" || c.slot === "skill") sc += 110;
+      if (sc > bestScore) {
+        bestScore = sc;
+        best = c;
+      }
+    }
+    return best;
+  }
+
+  // ==================== Lightweight Auto-Move: Bell & Pickups (Item 7) ====================
+  function stepAutoMove(game) {
+    if (!state.enabled || !game || game.state !== "playing" || !game.player || game.player.dead) {
+      moveStatusText = "";
+      return;
+    }
+    if (!state.autoBell && !state.autoPickup) {
+      moveStatusText = "";
+      return;
+    }
+
+    const now = performance.now();
+
+    // Instant manual override when user drags joystick or presses movement keys
+    const hasManualKey = Boolean(
+      game.keys &&
+        (game.keys.has("w") ||
+          game.keys.has("a") ||
+          game.keys.has("s") ||
+          game.keys.has("d") ||
+          game.keys.has("arrowup") ||
+          game.keys.has("arrowdown") ||
+          game.keys.has("arrowleft") ||
+          game.keys.has("arrowright"))
+    );
+    const hasTouchStick = Boolean(game.touchMove && (Math.abs(game.touchMove.x) > 0.02 || Math.abs(game.touchMove.y) > 0.02));
+    if (hasManualKey || hasTouchStick) {
+      manualOverrideUntil = now + 2000;
+      lastMoveTarget = null;
+      moveStatusText = tl("✋ 手動接管中", "✋ Manual control", "✋ 手動操作中");
+      return;
+    }
+    if (now < manualOverrideUntil) {
+      moveStatusText = tl("✋ 手動接管中", "✋ Manual control", "✋ 手動操作中");
+      return;
+    }
+
+    // Check & prune expired Moonlight Bell
+    if (activeBell) {
+      const { game: bGame, ctx } = activeBell;
+      if (bGame !== game || !ctx || ctx.boss?.dead || ctx.isTolled?.() || game.state === "over") {
+        activeBell = null;
+      }
+    }
+
+    const intervalMs = activeBell && state.autoBell ? 140 : 220;
+    if (now - lastMoveDecisionAt < intervalMs) return;
+    lastMoveDecisionAt = now;
+
+    const px = game.player.x;
+    const py = game.player.y;
+    const moveToSafe = (tx, ty) => {
+      if (typeof game.moveTo !== "function") return;
+      if (lastMoveTarget && Math.hypot(lastMoveTarget.x - tx, lastMoveTarget.y - ty) < 20 && game.movePath && game.movePath.length > 0) {
+        return;
+      }
+      lastMoveTarget = { x: tx, y: ty };
+      try {
+        game.moveTo(tx, ty);
+      } catch {}
+    };
+
+    // Priority 1: Moonlight Bell safe circle (or unseal sub-boss)
+    if (state.autoBell && activeBell) {
+      const ctx = activeBell.ctx;
+      const sealed = Boolean(ctx.bell?.sealed);
+      if (sealed) {
+        const sub = typeof ctx.getSubBoss === "function" ? ctx.getSubBoss() : null;
+        if (sub && !sub.dead) {
+          const dSub = Math.hypot(sub.x - px, sub.y - py);
+          moveStatusText = tl("⚔️ 靠近封印小王", "⚔️ Approach seal boss", "⚔️ 封印ボスへ接近");
+          if (dSub > 115) {
+            moveToSafe(sub.x, sub.y);
+          } else {
+            game.movePath = null;
+            lastMoveTarget = null;
+          }
+          return;
+        }
+      }
+      const dist = Math.hypot(ctx.x - px, ctx.y - py);
+      const safeHoldR = Math.max(24, (Number(ctx.safeR) || 120) * 0.45);
+      if (dist > safeHoldR) {
+        moveStatusText = tl("🌙 進入月夜貓安全圈", "🌙 Moving to bell safe zone", "🌙 月夜猫の安全圏へ移動");
+        moveToSafe(ctx.x, ctx.y);
+      } else {
+        moveStatusText = tl("🌙 已在安全圈內", "🌙 Safe inside bell zone", "🌙 安全圏内で待機");
+        game.movePath = null;
+        lastMoveTarget = null;
+      }
+      return;
+    }
+
+    // Priority 2..4: Meat (HP < 80%) > Magnet > Affordable Chest
+    if (state.autoPickup && Array.isArray(game.pickups) && game.pickups.length > 0) {
+      const hpRatio = game.stats?.maxHp ? (Number(game.hp) || 0) / Number(game.stats.maxHp) : 1;
+      const needMeat = state.pickMeat && hpRatio < 0.8;
+      let canOpenChest = false;
+      if (state.pickChest) {
+        try {
+          canOpenChest = typeof game.chestCost === "function" ? game.zeny >= game.chestCost() : false;
+        } catch {}
+      }
+
+      let bestMeat = null;
+      let bestMeatD2 = Infinity;
+      let bestMagnet = null;
+      let bestMagnetD2 = Infinity;
+      let bestChest = null;
+      let bestChestD2 = Infinity;
+
+      for (const p of game.pickups) {
+        if (!p || p.dead) continue;
+        const dx = p.x - px;
+        const dy = p.y - (py - 20);
+        const d2 = dx * dx + dy * dy;
+        if (p.kind === "meat" && needMeat) {
+          if (d2 < bestMeatD2) { bestMeatD2 = d2; bestMeat = p; }
+        } else if (p.kind === "magnet" && state.pickMagnet) {
+          if (d2 < bestMagnetD2) { bestMagnetD2 = d2; bestMagnet = p; }
+        } else if (p.kind === "chest" && canOpenChest) {
+          if (d2 < bestChestD2) { bestChestD2 = d2; bestChest = p; }
+        }
+      }
+
+      if (bestMeat) {
+        moveStatusText = tl("🍖 撿肉補血", "🍖 Picking up meat", "🍖 回復肉を回収中");
+        moveToSafe(bestMeat.x, bestMeat.y);
+        return;
+      }
+      if (bestMagnet) {
+        moveStatusText = tl("🧲 撿取磁鐵", "🧲 Picking up magnet", "🧲 磁石を回収中");
+        moveToSafe(bestMagnet.x, bestMagnet.y);
+        return;
+      }
+      if (bestChest) {
+        moveStatusText = tl("🧰 開啟寶箱", "🧰 Opening chest", "🧰 宝箱を回収中");
+        moveToSafe(bestChest.x, bestChest.y);
+        return;
+      }
+    }
+
+    lastMoveTarget = null;
+    moveStatusText = tl("🛡️ 原地待機輸出", "🛡️ Holding position", "🛡️ 定点戦闘中");
+  }
+
+  // ==================== Auto-Restart Loop Engine ====================
   function cancelCountdown(reasonText = "") {
     if (countdownTimer) {
       clearInterval(countdownTimer);
@@ -201,7 +635,17 @@
     refreshUI();
   }
 
+  function stopLoopWithReason(msg) {
+    state.enabled = false;
+    saveState();
+    void syncWakeLock();
+    cancelCountdown(msg);
+  }
+
   function handleRunEnd(info) {
+    activeBell = null;
+    lastMoveTarget = null;
+    moveStatusText = "";
     if (!info) return;
     if (info.isCoop) {
       cancelCountdown(tl("多人連線不自動重開", "Skipped: Co-op run", "マルチプレイは自動再出撃対象外"));
@@ -212,6 +656,7 @@
       return;
     }
 
+    const cardsDropped = Number(info.cardCount) || 0;
     if (state.enabled) {
       session.runs++;
       if (info.win) {
@@ -222,8 +667,18 @@
         session.lossStreak++;
       }
       session.loot += Number(info.lootCount) || 0;
-      session.cards += Number(info.cardCount) || 0;
+      session.cards += cardsDropped;
       session.eggs += Number(info.eggCount) || 0;
+
+      if (Array.isArray(info.cardItems)) {
+        for (const nm of info.cardItems) addLootLogEntry("card", nm, 4);
+      }
+      if (Array.isArray(info.eggItems)) {
+        for (const nm of info.eggItems) addLootLogEntry("egg", nm, 3);
+      }
+      if (Array.isArray(info.lootItems)) {
+        for (const it of info.lootItems) addLootLogEntry("gear", it?.name, it?.q ?? 0);
+      }
     }
 
     if (!state.enabled) {
@@ -231,24 +686,56 @@
       return;
     }
 
+    if (cardsDropped > 0 && state.vibrateOnCard) {
+      vibe([80, 50, 120]);
+    }
+
     if (info.abandoned) {
       cancelCountdown(tl("手動放棄，本次不自動重開", "Abandoned manually — skipped", "手動リタイアのため停止"));
       return;
     }
 
+    if (cardsDropped > 0 && state.stopOnCard) {
+      stopLoopWithReason(
+        tl(
+          `🎉 掉落卡片（+${cardsDropped}），已自動停止循環`,
+          `🎉 Card dropped (+${cardsDropped}) — loop stopped`,
+          `🎉 カードドロップ（+${cardsDropped}）のため自動停止`
+        )
+      );
+      return;
+    }
+
+    if (state.stopLowBattery && isLowBattery()) {
+      stopLoopWithReason(
+        tl(
+          `🔋 電量低於 20%（${getBatteryPct()}%），已自動停刷保護裝置`,
+          `🔋 Battery low (${getBatteryPct()}%) — loop stopped`,
+          `🔋 バッテリー低下（${getBatteryPct()}%）のため自動停止`
+        )
+      );
+      return;
+    }
+
+    const leftTimeMs = getTimeLeftMs();
+    if (leftTimeMs !== null && leftTimeMs <= 0) {
+      stopLoopWithReason(
+        tl(
+          `⏰ 已達定時上限（${state.maxMinutes} 分鐘），自動停止循環`,
+          `⏰ Time limit reached (${state.maxMinutes}m) — loop stopped`,
+          `⏰ 時間上限（${state.maxMinutes}分）に達したため自動停止`
+        )
+      );
+      return;
+    }
+
     if (state.mode === "win" && !info.win) {
-      state.enabled = false;
-      saveState();
-      void syncWakeLock();
-      cancelCountdown(tl("戰敗已停止循環（僅勝利重開模式）", "Stopped on defeat (Win-only mode)", "敗北したため停止（勝利時のみ再出撃）"));
+      stopLoopWithReason(tl("戰敗已停止循環（僅勝利重開模式）", "Stopped on defeat (Win-only mode)", "敗北したため停止（勝利時のみ再出撃）"));
       return;
     }
 
     if (state.maxLosses > 0 && session.lossStreak >= state.maxLosses) {
-      state.enabled = false;
-      saveState();
-      void syncWakeLock();
-      cancelCountdown(
+      stopLoopWithReason(
         tl(
           `連續戰敗 ${session.lossStreak} 次，已自動停損`,
           `Stopped after ${session.lossStreak} consecutive defeats`,
@@ -259,10 +746,7 @@
     }
 
     if (state.maxRuns > 0 && session.runs >= state.maxRuns) {
-      state.enabled = false;
-      saveState();
-      void syncWakeLock();
-      cancelCountdown(
+      stopLoopWithReason(
         tl(
           `已達成目標場次（${session.runs}/${state.maxRuns}）`,
           `Target runs reached (${session.runs}/${state.maxRuns})`,
@@ -287,17 +771,36 @@
     shouldAutoDeity() {
       return Boolean(state.enabled && state.autoDeity);
     },
+    pickLevelCard(game, choices) {
+      return pickLevelCard(game, choices);
+    },
+    pickChestCard(game, choices) {
+      return pickChestCard(game, choices);
+    },
+    pickDeity(game, candidates) {
+      return pickDeity(game, candidates);
+    },
+    onMoonlightBell(game, ctx) {
+      if (!game || !ctx) return;
+      activeBell = { game, ctx };
+    },
     onStageStart(info) {
       lastStageInfo = info || null;
+      activeBell = null;
+      lastMoveTarget = null;
+      moveStatusText = "";
       cancelCountdown();
       void syncWakeLock();
       refreshUI();
     },
     onTick(game) {
-      if (!game || !state.enabled) return;
+      if (!game) return;
+      lastGameRef = game;
+      if (!state.enabled) return;
       if (game.state === "playing") {
         if (state.autoPick && !game.autoPick) game.autoPick = true;
         if (state.autoChest && !game.autoChest) game.autoChest = true;
+        stepAutoMove(game);
       }
     },
     onRunEnd(info) {
@@ -308,6 +811,7 @@
     },
   };
 
+  // ==================== UI Mounting & Interactions ====================
   let uiReady = false;
   let fabRoot = null;
   let fabBtn = null;
@@ -318,21 +822,70 @@
   let bannerEl = null;
   let bannerTextEl = null;
   let bannerBarEl = null;
+  let toastEl = null;
+  let saverEl = null;
+  let saverInnerEl = null;
+  let saverInfoEl = null;
+  let saverHpBarEl = null;
+  let saverHpTxtEl = null;
+  let saverUnlockBtn = null;
+  let saverUnlockFill = null;
+
   let toggleMainBtn = null;
+  let openSaverBtn = null;
   let replayNowBtn = null;
   let resetStatsBtn = null;
   let statsBoxEl = null;
+  let lootListEl = null;
   let statusNoteEl = null;
   let modeGrid = null;
   let delayGrid = null;
   let runsGrid = null;
   let lossGrid = null;
+  let timeGrid = null;
+  let stratGrid = null;
+  let classTabsEl = null;
+  let skillChipsEl = null;
+  let aspectChipsEl = null;
+  let scriptMsgEl = null;
   let posGrid = null;
+
   let chkAutoPick = null;
   let chkAutoChest = null;
   let chkAutoDeity = null;
+  let chkAutoBell = null;
+  let chkAutoPickup = null;
+  let chkPickMeat = null;
+  let chkPickMagnet = null;
+  let chkPickChest = null;
+  let chkVibeCard = null;
+  let chkStopCard = null;
+  let chkStopBattery = null;
   let chkWakeLock = null;
   let chkFabIconOnly = null;
+
+  function setEnabled(nextVal, viaQuickToggle = false) {
+    state.enabled = Boolean(nextVal);
+    if (!state.enabled) {
+      session.startedAt = 0;
+      activeBell = null;
+      lastMoveTarget = null;
+      moveStatusText = "";
+      cancelCountdown(tl("已手動停止循環", "Loop stopped manually", "手動で周回を停止しました"));
+      if (viaQuickToggle) showToast(tl("⏹ 自動重開循環：已關閉", "⏹ Auto-Loop: OFF", "⏹ 自動周回：OFF"));
+    } else {
+      session.startedAt = Date.now();
+      session.lossStreak = 0;
+      session.lastStatus = tl("循環已開啟，等待關卡結算", "Loop enabled — waiting for stage end", "周回ON・リザルト待機中");
+      if (isGameoverVisible() && canReplayCurrent()) {
+        startCountdown(getLastStageLabel());
+      }
+      if (viaQuickToggle) showToast(tl("🔁 自動重開循環：已開啟", "🔁 Auto-Loop: ON", "🔁 自動周回：ON"));
+    }
+    saveState();
+    void syncWakeLock();
+    refreshUI();
+  }
 
   function updateFabBadge() {
     if (!fabBtn || !fabBadge || !fabDot) return;
@@ -387,6 +940,71 @@
     bannerBarEl.style.width = `${pct}%`;
   }
 
+  function updateSaver() {
+    if (!saverOpen || !saverInfoEl || !saverHpBarEl || !saverHpTxtEl) return;
+    const g = lastGameRef;
+    const inRun = Boolean(g && g.state !== "over" && g.stats);
+    const hp = inRun ? Math.max(0, Math.round(Number(g.hp) || 0)) : 0;
+    const maxHp = inRun ? Math.max(1, Math.round(Number(g.stats?.maxHp) || 1)) : 1;
+    const hpPct = inRun ? Math.min(100, Math.round((hp / maxHp) * 100)) : 0;
+    saverHpBarEl.style.width = `${hpPct}%`;
+    saverHpTxtEl.textContent = inRun
+      ? `HP ${hp} / ${maxHp} (${hpPct}%) · ⏱ ${formatMMSS(g.time || 0)}`
+      : countdownTimer
+        ? bannerTextEl?.textContent || ""
+        : tl("待機中（尚未進入戰鬥）", "Idle (not in battle)", "待機中（戦闘外）");
+
+    const capStr = state.maxRuns > 0 ? `/${state.maxRuns}` : "";
+    const leftMs = getTimeLeftMs();
+    const timerPart = leftMs !== null ? ` · ⏳ ${formatMMSS(leftMs / 1000)}` : "";
+    const batPct = getBatteryPct();
+    const batPart = batPct !== null ? ` · 🔋 ${batPct}%` : "";
+    const movePart = moveStatusText ? `<div class="ro-ap-sv-dim">${moveStatusText}</div>` : "";
+
+    saverInfoEl.innerHTML = `
+      <div class="ro-ap-sv-title">🌙 ${tl("省電暗幕掛機中", "OLED Power-Saver", "省電力ダークモード")}</div>
+      <div class="ro-ap-sv-stage">${getLastStageLabel()} · ${state.enabled ? tl("循環 ON", "Loop ON", "周回ON") : tl("循環 OFF", "Loop OFF", "周回OFF")}</div>
+      ${movePart}
+      <div class="ro-ap-sv-row">${tl("場次", "Runs", "回数")} <b>${session.runs}${capStr}</b> (${tl("勝", "W", "勝")} ${session.wins} / ${tl("敗", "L", "敗")} ${session.losses})</div>
+      <div class="ro-ap-sv-row">${tl("裝備", "Gear", "装備")} <b>${session.loot}</b> · ${tl("卡片", "Cards", "カード")} <b>${session.cards}</b> · ${tl("蛋", "Eggs", "卵")} <b>${session.eggs}</b>${timerPart}${batPart}</div>
+    `;
+  }
+
+  function openSaver() {
+    saverOpen = true;
+    if (modalOpen) {
+      modalOpen = false;
+      modalEl && modalEl.classList.remove("open");
+    }
+    saverEl && saverEl.classList.add("show");
+    void syncWakeLock();
+    updateSaver();
+    if (saverTickTimer) clearInterval(saverTickTimer);
+    let ticks = 0;
+    saverTickTimer = setInterval(() => {
+      if (!saverOpen) return;
+      ticks++;
+      if (ticks % 120 === 0 && saverInnerEl) {
+        saverShiftPhase = (saverShiftPhase + 1) % 4;
+        const offsets = [[0, 0], [8, -6], [-8, 6], [6, 8]];
+        const [ox, oy] = offsets[saverShiftPhase];
+        saverInnerEl.style.transform = `translate(${ox}px, ${oy}px)`;
+      }
+      updateSaver();
+    }, 500);
+  }
+
+  function closeSaver() {
+    saverOpen = false;
+    saverEl && saverEl.classList.remove("show");
+    if (saverTickTimer) {
+      clearInterval(saverTickTimer);
+      saverTickTimer = null;
+    }
+    if (saverInnerEl) saverInnerEl.style.transform = "";
+    void syncWakeLock();
+  }
+
   function setActiveGrid(container, val) {
     if (!container) return;
     const target = String(val);
@@ -417,6 +1035,108 @@
     );
   }
 
+  function renderClassScriptEditor() {
+    if (!classTabsEl || !skillChipsEl || !aspectChipsEl) return;
+    const ctx = bridge?.getClassContext ? bridge.getClassContext() : { activeClassId: null, classes: [] };
+    const classes = Array.isArray(ctx?.classes) ? ctx.classes : [];
+
+    if (!selectedClassId || !classes.some((c) => c.classId === selectedClassId)) {
+      selectedClassId = ctx?.activeClassId || classes[0]?.classId || null;
+    }
+
+    classTabsEl.innerHTML = "";
+    if (!classes.length) {
+      skillChipsEl.innerHTML = `<div class="ro-ap-note" style="margin:0;">${tl("進入角色後即可點選該職業的優先／避開技能。", "Enter a character to configure per-class skill priorities.", "キャラクター選択後に職業別のスキル優先度を設定できます。")}</div>`;
+      aspectChipsEl.innerHTML = "";
+      return;
+    }
+
+    for (const cls of classes) {
+      const sc = getClassScript(cls.classId);
+      const hasCfg = sc.priority.length > 0 || sc.avoid.length > 0 || sc.aspects.length > 0;
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = `ro-ap-btn${cls.classId === selectedClassId ? " active" : ""}`;
+      b.textContent = `${cls.className}${cls.classId === ctx.activeClassId ? " ★" : ""}${hasCfg ? " •" : ""}`;
+      b.onclick = () => {
+        selectedClassId = cls.classId;
+        renderClassScriptEditor();
+      };
+      classTabsEl.appendChild(b);
+    }
+
+    const activeCls = classes.find((c) => c.classId === selectedClassId) || classes[0];
+    const script = getClassScript(activeCls.classId);
+
+    skillChipsEl.innerHTML = "";
+    for (const sk of activeCls.skills || []) {
+      const priIdx = script.priority.indexOf(sk.id);
+      const isAvoid = script.avoid.includes(sk.id);
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = `ro-ap-chip${priIdx >= 0 ? " pri" : isAvoid ? " avoid" : ""}`;
+      const prefix = priIdx >= 0 ? `★#${priIdx + 1} ` : isAvoid ? "🚫 " : "";
+      const basicTag = sk.isBasic ? ` [${tl("普", "B", "通")}]` : "";
+      chip.textContent = `${prefix}${sk.name}${basicTag}`;
+      chip.onclick = () => {
+        const next = sanitizeScript(getClassScript(activeCls.classId));
+        const pIdx = next.priority.indexOf(sk.id);
+        const aIdx = next.avoid.indexOf(sk.id);
+        if (pIdx >= 0) {
+          next.priority.splice(pIdx, 1);
+          next.avoid.push(sk.id);
+        } else if (aIdx >= 0) {
+          next.avoid.splice(aIdx, 1);
+        } else {
+          next.priority.push(sk.id);
+        }
+        setClassScript(activeCls.classId, next);
+        renderClassScriptEditor();
+      };
+      skillChipsEl.appendChild(chip);
+    }
+
+    aspectChipsEl.innerHTML = "";
+    for (const asp of ASPECT_DEFS) {
+      const on = script.aspects.includes(asp.key);
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = `ro-ap-btn${on ? " active" : ""}`;
+      chip.textContent = tl(asp.zh, asp.en, asp.ja);
+      chip.onclick = () => {
+        const next = sanitizeScript(getClassScript(activeCls.classId));
+        const idx = next.aspects.indexOf(asp.key);
+        if (idx >= 0) next.aspects.splice(idx, 1);
+        else next.aspects.push(asp.key);
+        setClassScript(activeCls.classId, next);
+        renderClassScriptEditor();
+      };
+      aspectChipsEl.appendChild(chip);
+    }
+  }
+
+  function renderLootLog() {
+    if (!lootListEl) return;
+    if (session.lootLog.size === 0) {
+      lootListEl.innerHTML = `<span class="ro-ap-empty">${tl("尚無掉落明細", "No loot recorded yet", "ドロップ履歴なし")}</span>`;
+      return;
+    }
+    const order = { card: 0, egg: 1, gear: 2 };
+    const items = [...session.lootLog.values()].sort((a, b) => {
+      if (order[a.type] !== order[b.type]) return order[a.type] - order[b.type];
+      if (b.q !== a.q) return b.q - a.q;
+      return b.count - a.count;
+    });
+    lootListEl.innerHTML = items
+      .map((it) => {
+        const icon = it.type === "card" ? "🃏" : it.type === "egg" ? "🥚" : "⚔️";
+        const color = it.type === "card" ? "#ffd573" : QUALITY_COLORS[Math.max(0, Math.min(QUALITY_COLORS.length - 1, it.q))];
+        const safeName = String(it.name).replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]);
+        return `<span class="ro-ap-loot-tag" style="color:${color};border-color:${color}55;">${icon} ${safeName}${it.count > 1 ? ` ×${it.count}` : ""}</span>`;
+      })
+      .join("");
+  }
+
   function applyI18n() {
     if (!uiReady) return;
     const setText = (id, text) => {
@@ -432,88 +1152,78 @@
     if (fabLabel) {
       fabLabel.textContent = state.fabIconOnly ? "🔁" : tl("🔁 自動重開", "🔁 Auto-Loop", "🔁 自動周回");
     }
-    setText("ro-ap-title", tl("🔁 結算自動重開（獨立模組）", "🔁 Auto-Restart Loop", "🔁 自動周回（独立モジュール）"));
-    setText("ro-ap-sec-loop", tl("循環重開規則", "Auto-Restart Rules", "自動再出撃ルール"));
-    setText("ro-ap-sec-assist", tl("防卡關與手機輔助", "Anti-Stall & Mobile Assist", "停止防止・スマホ補助"));
-    setText("ro-ap-sec-stats", tl("本輪循環戰績", "Session Stats", "周回戦績"));
-    setText("ro-ap-sec-ui", tl("按鈕外觀與位置", "Button Style & Position", "ボタン表示・位置"));
+    setText("ro-ap-title", tl("🔁 自動掛機 v2.0（獨立模組）", "🔁 Auto-Loop v2.0", "🔁 自動周回 v2.0（独立）"));
+    setText("ro-ap-sec-loop", tl("循環重開與停損規則", "Loop & Stop-Loss Rules", "自動再出撃・停止ルール"));
+    setText("ro-ap-sec-move", tl("精簡撿物與月夜貓躲鐘", "Pickup & Moonlight Bell", "回収・月夜猫安全圏"));
+    setText("ro-ap-sec-pick", tl("智慧選技與職業腳本", "Smart Auto-Pick & Class Script", "自動スキル選択・職業別"));
+    setText("ro-ap-sec-stats", tl("本輪戰績與戰利品明細", "Session Stats & Loot Log", "戦績・ドロップ明細"));
+    setText("ro-ap-sec-ui", tl("按鈕外觀與操作", "Button Style & Controls", "ボタン表示・操作"));
+
     setText("ro-ap-lbl-mode", tl("重開條件：", "Trigger:", "再出撃条件:"));
     setText("ro-ap-lbl-delay", tl("結算倒數：", "Delay:", "待機秒数:"));
     setText("ro-ap-lbl-runs", tl("目標場次上限：", "Max Runs:", "上限回数:"));
-    setText("ro-ap-lbl-loss", tl("連續戰敗停損：", "Stop on Defeat Streak:", "連敗ストップ:"));
-    setText("ro-ap-lbl-pos", tl("按鈕位置：", "Button Pos:", "ボタン位置:"));
+    setText("ro-ap-lbl-loss", tl("連續戰敗停損：", "Defeat Streak Stop:", "連敗ストップ:"));
+    setText("ro-ap-lbl-time", tl("定時停刷上限：", "Time Limit:", "時間上限:"));
+    setText("ro-ap-lbl-strat", tl("通用保底策略：", "Fallback Strategy:", "基本優先ルール:"));
+    setText("ro-ap-lbl-class", tl("依職業腳本（點 1 下 ★優先、點 2 下 🚫避開、點 3 下取消）：", "Class Script (1 tap: ★Priority, 2 taps: 🚫Avoid, 3 taps: Reset):", "職業別（1回:★優先 / 2回:🚫回避 / 3回:解除）："));
+    setText("ro-ap-lbl-aspect", tl("此職業偏好升級詞條（可複選）：", "Preferred Upgrade Stats:", "優先強化ステータス："));
+    setText("ro-ap-lbl-pos", tl("按鈕位置（長按浮動鈕 0.45 秒可快切開／關）：", "Button Pos (Long-press FAB 0.45s to quick-toggle):", "ボタン位置（長押し0.45秒でON/OFF切替）："));
     setText("ro-ap-close-bottom", tl("關閉（ESC）", "Close (ESC)", "閉じる（ESC）"));
     setText("ro-ap-banner-now", tl("立即重開", "Replay Now", "今すぐ再出撃"));
     setText("ro-ap-banner-stop", tl("停止循環", "Stop Loop", "周回停止"));
+    setText("ro-ap-open-saver", tl("🌙 省電暗幕", "🌙 OLED Saver", "🌙 省電力暗幕"));
+    setText("ro-ap-sv-unlock-lbl", tl("長按 1.5 秒解鎖", "Hold 1.5s to Unlock", "1.5秒長押しで解除"));
+    setText("ro-ap-script-export", tl("📋 匯出腳本碼", "📋 Export", "📋 出力"));
+    setText("ro-ap-script-import", tl("📥 匯入腳本碼", "📥 Import", "📥 読込"));
+    setText("ro-ap-script-clear", tl("🗑️ 清空此職", "🗑️ Clear Class", "🗑️ 初期化"));
 
-    setChkLabel(
-      "ro-ap-autopick",
-      tl(
-        "<b>自動啟用內建自動選技</b>（進場自動開啟 autoPick，避免升級彈窗卡住）",
-        "<b>Auto-enable Auto-Pick Skills</b> (avoids level-up popup stalls)",
-        "<b>スキル自動選択を自動ON</b>（レベルアップ画面での停止を防止）"
-      )
-    );
-    setChkLabel(
-      "ro-ap-autochest",
-      tl(
-        "<b>自動啟用內建自動開寶箱</b>（進場自動開啟 autoChest，免手動點寶箱）",
-        "<b>Auto-enable Auto-Chest</b> (avoids chest popup stalls)",
-        "<b>宝箱自動選択を自動ON</b>（宝箱画面での停止を防止）"
-      )
-    );
-    setChkLabel(
-      "ro-ap-autodeity",
-      tl(
-        "<b>自動選神明（Deity）</b>（出現神明選擇時自動選第一張）",
-        "<b>Auto-Pick Deity</b> (auto-selects first Deity option)",
-        "<b>Deity自動選択</b>（Deity選択時に1番目を自動選択）"
-      )
-    );
-    setChkLabel(
-      "ro-ap-wakelock",
-      tl(
-        "<b>手機螢幕常亮（防鎖屏）</b>（循環開啟時防止自動休眠，關閉即釋放）",
-        "<b>Keep Screen Awake</b> (Wake Lock while loop is active)",
-        "<b>画面スリープ防止</b>（周回ON中は画面を点灯維持）"
-      )
-    );
-    setChkLabel(
-      "ro-ap-icon-only",
-      tl(
-        "<b>按鈕只顯示圖示（迷你圓鈕，不擋畫面）</b>",
-        "<b>Icon-only Mini Button</b> (compact circle)",
-        "<b>アイコンのみ表示</b>（コンパクト丸ボタン）"
-      )
-    );
+    setChkLabel("ro-ap-autopick", tl("<b>自動啟用自動選技（autoPick）</b>", "<b>Auto-Pick Skills (autoPick)</b>", "<b>スキル自動選択ON</b>"));
+    setChkLabel("ro-ap-autochest", tl("<b>自動啟用自動開寶箱（autoChest）</b>", "<b>Auto-Open Chests (autoChest)</b>", "<b>宝箱自動選択ON</b>"));
+    setChkLabel("ro-ap-autodeity", tl("<b>自動選神明（依職業腳本 ★優先順位）</b>", "<b>Auto-Pick Deity (follows ★priority)</b>", "<b>Deity自動選択（★優先順）</b>"));
+    setChkLabel("ro-ap-autobell", tl("<b>月夜貓大鐘自動進安全圈</b>（被封印時先靠近封印小王，解封即進圈）", "<b>Moonlight Bell Auto-Safe Zone</b> (approaches seal boss if sealed)", "<b>月夜猫の鐘 自動安全圏</b>（封印時はボスへ接近）"));
+    setChkLabel("ro-ap-autopickup", tl("<b>精簡自動撿物</b>（拉觸控搖桿立即手動讓權 2 秒）", "<b>Smart Pickup Move</b> (yields 2s on manual joystick)", "<b>軽量アイテム回収</b>（手動操作時は2秒譲歩）"));
+    setChkLabel("ro-ap-pick-meat", tl("🍖 肉塊（HP &lt; 80%）", "🍖 Meat (&lt;80% HP)", "🍖 肉（HP80%未満）"));
+    setChkLabel("ro-ap-pick-magnet", tl("🧲 磁鐵", "🧲 Magnet", "🧲 磁石"));
+    setChkLabel("ro-ap-pick-chest", tl("🧰 寶箱（錢夠才開）", "🧰 Chest (if affordable)", "🧰 宝箱（所持金十分）"));
+    setChkLabel("ro-ap-vibe-card", tl("<b>出卡震動提醒</b>（掉卡片時手機震動提示）", "<b>Vibrate on Card Drop</b>", "<b>カードドロップ時に振動</b>"));
+    setChkLabel("ro-ap-stop-card", tl("<b>出卡自動停刷</b>（掉卡片後停止循環方便檢查）", "<b>Stop Loop on Card Drop</b>", "<b>カード獲得で周回停止</b>"));
+    setChkLabel("ro-ap-stop-bat", tl("<b>低電量自動停刷</b>（未充電且電量 ≤ 20% 自動停止）", "<b>Low Battery Stop</b> (≤ 20% unplugged)", "<b>低バッテリー自動停止</b>（20%以下）"));
+    setChkLabel("ro-ap-wakelock", tl("<b>手機螢幕常亮（Wake Lock 防鎖屏）</b>", "<b>Keep Screen Awake (Wake Lock)</b>", "<b>画面スリープ防止（Wake Lock）</b>"));
+    setChkLabel("ro-ap-icon-only", tl("<b>按鈕只顯示圖示（迷你圓鈕，不擋畫面）</b>", "<b>Icon-only Mini Button</b>", "<b>アイコンのみ表示</b>"));
 
     if (modeGrid) {
       for (const b of modeGrid.querySelectorAll("button")) {
-        b.textContent =
-          b.dataset.val === "all"
-            ? tl("勝敗皆重開", "Win & Defeat", "勝敗問わず")
-            : tl("僅勝利重開", "Win Only", "勝利時のみ");
+        b.textContent = b.dataset.val === "all" ? tl("勝敗皆重開", "Win & Defeat", "勝敗問わず") : tl("僅勝利重開", "Win Only", "勝利時のみ");
       }
     }
     if (delayGrid) {
-      for (const b of delayGrid.querySelectorAll("button")) {
-        b.textContent = `${b.dataset.val}${tl("秒", "s", "秒")}`;
-      }
+      for (const b of delayGrid.querySelectorAll("button")) b.textContent = `${b.dataset.val}${tl("秒", "s", "秒")}`;
     }
     if (runsGrid) {
       for (const b of runsGrid.querySelectorAll("button")) {
-        b.textContent =
-          b.dataset.val === "0"
-            ? tl("無限", "Unlimited", "無制限")
-            : `${b.dataset.val}${tl("場", "", "回")}`;
+        b.textContent = b.dataset.val === "0" ? tl("無限", "Unlimited", "無制限") : `${b.dataset.val}${tl("場", "", "回")}`;
       }
     }
     if (lossGrid) {
       for (const b of lossGrid.querySelectorAll("button")) {
-        b.textContent =
-          b.dataset.val === "0"
-            ? tl("關閉", "Off", "無効")
-            : `${b.dataset.val}${tl("次", "x", "連敗")}`;
+        b.textContent = b.dataset.val === "0" ? tl("關閉", "Off", "無効") : `${b.dataset.val}${tl("次", "x", "連敗")}`;
+      }
+    }
+    if (timeGrid) {
+      for (const b of timeGrid.querySelectorAll("button")) {
+        b.textContent = b.dataset.val === "0" ? tl("無限", "Unlimited", "無制限") : `${b.dataset.val}${tl("分", "m", "分")}`;
+      }
+    }
+    if (stratGrid) {
+      const names = {
+        vanilla: ["原版隨機", "Vanilla", "通常ランダム"],
+        balanced: ["平衡輸出", "Balanced", "バランス"],
+        dps: ["極致火力", "Max DPS", "火力特化"],
+        survive: ["生存穩掛", "Survival", "生存重視"],
+      };
+      for (const b of stratGrid.querySelectorAll("button")) {
+        const n = names[b.dataset.val];
+        if (n) b.textContent = tl(...n);
       }
     }
     if (posGrid) {
@@ -530,69 +1240,73 @@
         if (pn) b.textContent = tl(...pn);
       }
     }
-
-    if (replayNowBtn) {
-      replayNowBtn.textContent = tl("🔁 立即重開上一關", "🔁 Replay Last Stage", "🔁 前回のステージを再出撃");
-    }
-    if (resetStatsBtn) {
-      resetStatsBtn.textContent = tl("歸零戰績", "Reset Stats", "戦績リセット");
-    }
+    if (replayNowBtn) replayNowBtn.textContent = tl("🔁 立即重開上一關", "🔁 Replay Last Stage", "🔁 前回のステージを再出撃");
+    if (resetStatsBtn) resetStatsBtn.textContent = tl("歸零戰績", "Reset Stats", "戦績リセット");
   }
 
   function refreshUI() {
     if (!uiReady) return;
     applyI18n();
 
-    if (fabRoot) {
-      fabRoot.className = `pos-${state.fabPos}`;
-    }
+    if (fabRoot) fabRoot.className = `pos-${state.fabPos}`;
     updateFabBadge();
     updateBanner();
 
     if (toggleMainBtn) {
       toggleMainBtn.className = `ro-ap-btn ro-ap-main-toggle ${state.enabled ? "warn" : "primary"}`;
       toggleMainBtn.textContent = state.enabled
-        ? tl("⏹ 停止結算自動重開循環", "⏹ Stop Auto-Restart Loop", "⏹ 自動周回を停止")
-        : tl("▶ 開啟結算自動重開循環", "▶ Start Auto-Restart Loop", "▶ 自動周回を開始");
+        ? tl("⏹ 停止自動循環", "⏹ Stop Auto-Loop", "⏹ 自動周回を停止")
+        : tl("▶ 開啟自動循環", "▶ Start Auto-Loop", "▶ 自動周回を開始");
     }
 
     setActiveGrid(modeGrid, state.mode);
     setActiveGrid(delayGrid, state.delaySec);
     setActiveGrid(runsGrid, state.maxRuns);
     setActiveGrid(lossGrid, state.maxLosses);
+    setActiveGrid(timeGrid, state.maxMinutes);
+    setActiveGrid(stratGrid, state.pickStrategy);
     setActiveGrid(posGrid, state.fabPos);
 
     if (chkAutoPick) chkAutoPick.checked = state.autoPick;
     if (chkAutoChest) chkAutoChest.checked = state.autoChest;
     if (chkAutoDeity) chkAutoDeity.checked = state.autoDeity;
+    if (chkAutoBell) chkAutoBell.checked = state.autoBell;
+    if (chkAutoPickup) chkAutoPickup.checked = state.autoPickup;
+    if (chkPickMeat) { chkPickMeat.checked = state.pickMeat; chkPickMeat.disabled = !state.autoPickup; }
+    if (chkPickMagnet) { chkPickMagnet.checked = state.pickMagnet; chkPickMagnet.disabled = !state.autoPickup; }
+    if (chkPickChest) { chkPickChest.checked = state.pickChest; chkPickChest.disabled = !state.autoPickup; }
+    if (chkVibeCard) chkVibeCard.checked = state.vibrateOnCard;
+    if (chkStopCard) chkStopCard.checked = state.stopOnCard;
+    if (chkStopBattery) chkStopBattery.checked = state.stopLowBattery;
     if (chkWakeLock) chkWakeLock.checked = state.wakeLock;
     if (chkFabIconOnly) chkFabIconOnly.checked = state.fabIconOnly;
 
-    if (replayNowBtn) {
-      replayNowBtn.disabled = !canReplayCurrent();
-    }
+    if (replayNowBtn) replayNowBtn.disabled = !canReplayCurrent();
 
     if (statsBoxEl) {
       const capStr = state.maxRuns > 0 ? ` / ${state.maxRuns}` : "";
+      const leftMs = getTimeLeftMs();
+      const timeStr = leftMs !== null ? ` · ⏳ <b>${formatMMSS(leftMs / 1000)}</b>` : "";
+      const batPct = getBatteryPct();
+      const batStr = batPct !== null ? ` · 🔋 <b>${batPct}%</b>` : "";
       statsBoxEl.innerHTML = [
-        `${tl("鎖定關卡", "Stage", "対象ステージ")}：<b>${getLastStageLabel()}</b>`,
-        `${tl("完成場次", "Runs", "周回数")}：<b>${session.runs}${capStr}</b>（${tl("勝", "W", "勝")} <b>${session.wins}</b> / ${tl("敗", "L", "敗")} <b>${session.losses}</b>${session.lossStreak > 0 ? ` · ${tl("連敗", "Streak", "連敗")} <b>${session.lossStreak}</b>` : ""}）`,
-        `${tl("累計掉落", "Loot", "累計ドロップ")}：${tl("裝備", "Gear", "装備")} <b>${session.loot}</b> · ${tl("卡片", "Cards", "カード")} <b>${session.cards}</b> · ${tl("寵物蛋", "Eggs", "卵")} <b>${session.eggs}</b>`,
+        `${tl("鎖定關卡", "Stage", "対象")}：<b>${getLastStageLabel()}</b>`,
+        `${tl("完成場次", "Runs", "回数")}：<b>${session.runs}${capStr}</b>（${tl("勝", "W", "勝")} <b>${session.wins}</b> / ${tl("敗", "L", "敗")} <b>${session.losses}</b>${session.lossStreak > 0 ? ` · ${tl("連敗", "Streak", "連敗")} <b>${session.lossStreak}</b>` : ""}）${timeStr}${batStr}`,
+        `${tl("累計掉落", "Loot", "累計")}：${tl("裝備", "Gear", "装備")} <b>${session.loot}</b> · ${tl("卡片", "Cards", "カード")} <b>${session.cards}</b> · ${tl("寵物蛋", "Eggs", "卵")} <b>${session.eggs}</b>`,
       ].join("<br>");
     }
 
+    renderLootLog();
+    if (modalOpen) renderClassScriptEditor();
+
     if (statusNoteEl) {
-      const wakeOk = "wakeLock" in navigator && Boolean(navigator.wakeLock?.request);
-      const wakeInfo = !wakeOk
-        ? tl("（此瀏覽器不支援 Wake Lock，請手動調長螢幕休眠時間）", "(Wake Lock unsupported in this browser)", "（このブラウザはWake Lock非対応）")
-        : "";
       statusNoteEl.textContent = session.lastStatus
-        ? `${tl("狀態", "Status", "状態")}：${session.lastStatus}${wakeInfo ? " " + wakeInfo : ""}`
+        ? `${tl("狀態", "Status", "状態")}：${session.lastStatus}`
         : tl(
-            "進入任一單人關卡後，結算畫面會自動倒數並重開同一關卡與難度（手機請保持前景開啟）。",
-            "After entering any solo stage, the summary screen auto-replays the same stage & difficulty (keep browser in foreground on mobile).",
-            "ソロステージ出撃後、リザルト画面から自動で同じステージ・難易度を再出撃します（スマホは画面を前面に維持）。"
-          ) + (wakeInfo ? " " + wakeInfo : "");
+            "長按浮動鈕 0.45 秒可直接開／關循環；手機掛機可開「🌙 省電暗幕」防誤觸省電。",
+            "Long-press the FAB (0.45s) to quick-toggle; use OLED Saver to save battery & block touches.",
+            "ボタン長押し0.45秒でON/OFF切替。省電力暗幕で誤操作と発熱を防止できます。"
+          );
     }
   }
 
@@ -608,6 +1322,7 @@
         color: #eef3ff;
         user-select: none;
         -webkit-user-select: none;
+        -webkit-touch-callout: none;
       }
       #ro-ap-root.pos-bl { bottom: calc(12px + env(safe-area-inset-bottom, 0px)); left: calc(12px + env(safe-area-inset-left, 0px)); }
       #ro-ap-root.pos-br { bottom: calc(12px + env(safe-area-inset-bottom, 0px)); right: calc(12px + env(safe-area-inset-right, 0px)); }
@@ -634,14 +1349,13 @@
         backdrop-filter: blur(6px);
         -webkit-backdrop-filter: blur(6px);
         position: relative;
+        touch-action: manipulation;
       }
       #ro-ap-fab.ap-on {
         border-color: rgba(84, 197, 135, 0.85);
         box-shadow: 0 0 12px rgba(47, 143, 91, 0.55), 0 4px 14px rgba(0, 0, 0, 0.35);
       }
-      #ro-ap-fab:hover {
-        background: rgba(28, 44, 80, 0.95);
-      }
+      #ro-ap-fab:hover { background: rgba(28, 44, 80, 0.95); }
       #ro-ap-fab.icon-only {
         width: 34px;
         height: 34px;
@@ -651,9 +1365,7 @@
         justify-content: center;
         font-size: 16px;
       }
-      #ro-ap-fab.icon-only #ro-ap-badge {
-        display: none;
-      }
+      #ro-ap-fab.icon-only #ro-ap-badge { display: none; }
       #ro-ap-fab-dot {
         position: absolute;
         top: -3px;
@@ -674,10 +1386,28 @@
         background: #2f8f5b;
         color: #fff;
       }
-      #ro-ap-badge.off {
-        background: rgba(255, 255, 255, 0.16);
-        color: #cbd5f0;
+      #ro-ap-badge.off { background: rgba(255, 255, 255, 0.16); color: #cbd5f0; }
+
+      #ro-ap-toast {
+        position: fixed;
+        top: calc(16px + env(safe-area-inset-top, 0px));
+        left: 50%;
+        transform: translateX(-50%) translateY(-10px);
+        z-index: 100006;
+        padding: 7px 14px;
+        border-radius: 999px;
+        background: rgba(22, 32, 56, 0.95);
+        border: 1px solid rgba(164, 194, 255, 0.45);
+        color: #ffffff;
+        font-family: system-ui, -apple-system, "Noto Sans TC", sans-serif;
+        font-size: 12.5px;
+        font-weight: 700;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.18s ease, transform 0.18s ease;
       }
+      #ro-ap-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 
       #ro-ap-banner {
         position: fixed;
@@ -699,37 +1429,71 @@
         color: #eef3ff;
         box-sizing: border-box;
       }
-      #ro-ap-banner.show {
-        display: flex;
+      #ro-ap-banner.show { display: flex; }
+      #ro-ap-banner-text { font-size: 13px; font-weight: 700; color: #ffffff; line-height: 1.35; }
+      .ro-ap-prog-wrap { width: 100%; height: 5px; border-radius: 999px; background: rgba(255, 255, 255, 0.14); overflow: hidden; }
+      #ro-ap-banner-bar { height: 100%; width: 100%; background: linear-gradient(90deg, #3ee287, #ffd573); transition: width 0.1s linear; }
+      .ro-ap-banner-acts { display: flex; gap: 6px; }
+      .ro-ap-banner-acts .ro-ap-btn { flex: 1; padding: 8px 8px; font-size: 12.5px; }
+      .ro-ap-banner-acts .ro-ap-btn.icon-sm { flex: 0 0 auto; padding: 8px 11px; }
+
+      #ro-ap-saver {
+        position: fixed;
+        inset: 0;
+        z-index: 100005;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        background: rgba(0, 0, 0, 0.96);
+        touch-action: none;
+        user-select: none;
+        -webkit-user-select: none;
+        -webkit-touch-callout: none;
+        font-family: system-ui, -apple-system, "Noto Sans TC", sans-serif;
+        color: rgba(210, 222, 245, 0.72);
+        padding: 20px;
+        box-sizing: border-box;
       }
-      #ro-ap-banner-text {
+      #ro-ap-saver.show { display: flex; }
+      #ro-ap-saver-inner {
+        width: 100%;
+        max-width: 340px;
+        text-align: center;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        transition: transform 0.6s ease;
+      }
+      .ro-ap-sv-title { font-size: 14px; font-weight: 700; color: rgba(158, 192, 255, 0.72); }
+      .ro-ap-sv-stage { font-size: 13px; color: rgba(255, 255, 255, 0.78); font-weight: 700; }
+      .ro-ap-sv-dim { font-size: 12px; color: rgba(126, 226, 168, 0.75); }
+      .ro-ap-sv-row { font-size: 12px; color: rgba(195, 208, 232, 0.65); }
+      .ro-ap-sv-row b { color: rgba(255, 213, 115, 0.8); }
+      .ro-ap-sv-hpwrap { width: 100%; height: 6px; border-radius: 999px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
+      #ro-ap-sv-hpbar { height: 100%; width: 0%; background: rgba(62, 226, 135, 0.75); transition: width 0.25s ease; }
+      #ro-ap-sv-hptxt { font-size: 11.5px; color: rgba(200, 215, 240, 0.65); }
+      #ro-ap-sv-unlock {
+        position: relative;
+        overflow: hidden;
+        margin-top: 16px;
+        padding: 13px 16px;
+        border-radius: 999px;
+        border: 1px solid rgba(164, 194, 255, 0.3);
+        background: rgba(255, 255, 255, 0.06);
+        color: rgba(235, 242, 255, 0.82);
         font-size: 13px;
         font-weight: 700;
-        color: #ffffff;
-        line-height: 1.35;
+        cursor: pointer;
+        touch-action: none;
       }
-      .ro-ap-prog-wrap {
-        width: 100%;
-        height: 5px;
-        border-radius: 999px;
-        background: rgba(255, 255, 255, 0.14);
-        overflow: hidden;
+      #ro-ap-sv-unlock-fill {
+        position: absolute;
+        inset: 0 auto 0 0;
+        width: 0%;
+        background: rgba(58, 109, 240, 0.55);
+        pointer-events: none;
       }
-      #ro-ap-banner-bar {
-        height: 100%;
-        width: 100%;
-        background: linear-gradient(90deg, #3ee287, #ffd573);
-        transition: width 0.1s linear;
-      }
-      .ro-ap-banner-acts {
-        display: flex;
-        gap: 8px;
-      }
-      .ro-ap-banner-acts .ro-ap-btn {
-        flex: 1;
-        padding: 8px 10px;
-        font-size: 13px;
-      }
+      #ro-ap-sv-unlock-lbl { position: relative; z-index: 1; }
 
       #ro-ap-modal {
         position: fixed;
@@ -744,9 +1508,7 @@
         font-family: system-ui, -apple-system, "Noto Sans TC", sans-serif;
         color: #eef3ff;
       }
-      #ro-ap-modal.open {
-        display: flex;
-      }
+      #ro-ap-modal.open { display: flex; }
       #ro-ap-panel {
         width: 100%;
         max-width: 440px;
@@ -755,65 +1517,22 @@
         background: #162038;
         border: 1px solid rgba(164, 194, 255, 0.35);
         border-radius: 14px;
-        padding: 16px;
+        padding: 15px;
         box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55);
         box-sizing: border-box;
       }
-      .ro-ap-head {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        margin-bottom: 12px;
-      }
-      .ro-ap-title {
-        font-size: 16px;
-        font-weight: 800;
-        color: #ffffff;
-      }
-      .ro-ap-close {
-        background: rgba(255, 255, 255, 0.1);
-        border: none;
-        color: #dce6ff;
-        width: 28px;
-        height: 28px;
-        border-radius: 8px;
-        font-size: 15px;
-        cursor: pointer;
-      }
-      .ro-ap-main-toggle {
-        width: 100%;
-        padding: 10px 12px !important;
-        font-size: 14px !important;
-        margin-bottom: 10px;
-      }
-      .ro-ap-sec {
-        background: rgba(255, 255, 255, 0.05);
-        border: 1px solid rgba(255, 255, 255, 0.08);
-        border-radius: 10px;
-        padding: 11px 12px;
-        margin-bottom: 10px;
-      }
-      .ro-ap-sec h4 {
-        margin: 0 0 8px 0;
-        font-size: 13px;
-        color: #9ec0ff;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-      }
-      .ro-ap-sub-lbl {
-        font-size: 11.5px;
-        color: #b7c4e0;
-        margin: 8px 0 4px 0;
-      }
-      .ro-ap-sub-lbl:first-of-type {
-        margin-top: 0;
-      }
-      .ro-ap-grid {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 6px;
-      }
+      .ro-ap-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 11px; }
+      .ro-ap-title { font-size: 15.5px; font-weight: 800; color: #ffffff; }
+      .ro-ap-close { background: rgba(255, 255, 255, 0.1); border: none; color: #dce6ff; width: 28px; height: 28px; border-radius: 8px; font-size: 15px; cursor: pointer; }
+      .ro-ap-top-acts { display: flex; gap: 8px; margin-bottom: 10px; }
+      .ro-ap-main-toggle { flex: 1; padding: 10px 10px !important; font-size: 13.5px !important; }
+      .ro-ap-saver-btn { flex: 0 0 auto; padding: 10px 11px !important; font-size: 12.5px !important; background: rgba(45, 58, 92, 0.85); }
+      .ro-ap-sec { background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 10px; padding: 11px 12px; margin-bottom: 10px; }
+      .ro-ap-sec h4 { margin: 0 0 8px 0; font-size: 13px; color: #9ec0ff; display: flex; justify-content: space-between; align-items: center; }
+      .ro-ap-sub-lbl { font-size: 11.5px; color: #b7c4e0; margin: 8px 0 4px 0; }
+      .ro-ap-sub-lbl:first-of-type { margin-top: 0; }
+      .ro-ap-grid { display: flex; flex-wrap: wrap; gap: 6px; }
+      .ro-ap-sub-chks { display: flex; flex-wrap: wrap; gap: 8px 12px; margin: 4px 0 6px 18px; }
       .ro-ap-btn {
         padding: 6px 10px;
         border-radius: 8px;
@@ -824,58 +1543,49 @@
         font-weight: 700;
         cursor: pointer;
       }
-      .ro-ap-btn:disabled {
-        opacity: 0.45;
-        cursor: not-allowed;
-      }
-      .ro-ap-btn.active {
-        background: #3a6df0;
-        border-color: #79a3ff;
-        color: #fff;
-      }
-      .ro-ap-btn.primary {
-        background: #2f8f5b;
-        border-color: #54c587;
-        color: #fff;
-      }
-      .ro-ap-btn.warn {
-        background: #a0473a;
-        border-color: #df7b6c;
-        color: #fff;
-      }
-      .ro-ap-chk {
-        display: flex;
-        align-items: flex-start;
-        gap: 7px;
-        font-size: 12px;
-        line-height: 1.4;
-        margin-bottom: 7px;
+      .ro-ap-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+      .ro-ap-btn.active { background: #3a6df0; border-color: #79a3ff; color: #fff; }
+      .ro-ap-btn.primary { background: #2f8f5b; border-color: #54c587; color: #fff; }
+      .ro-ap-btn.warn { background: #a0473a; border-color: #df7b6c; color: #fff; }
+      .ro-ap-chip {
+        padding: 5px 9px;
+        border-radius: 999px;
+        border: 1px solid rgba(164, 194, 255, 0.25);
+        background: rgba(255, 255, 255, 0.06);
+        color: #dce6ff;
+        font-size: 11.5px;
+        font-weight: 700;
         cursor: pointer;
-        color: #eef3ff;
       }
-      .ro-ap-chk:last-child {
-        margin-bottom: 0;
-      }
-      .ro-ap-chk input {
-        margin-top: 2px;
-      }
-      .ro-ap-stats {
-        background: rgba(0, 0, 0, 0.25);
+      .ro-ap-chip.pri { background: rgba(47, 143, 91, 0.42); border-color: #ffd573; color: #fff4c8; }
+      .ro-ap-chip.avoid { background: rgba(160, 71, 58, 0.35); border-color: #df7b6c; color: #ffbdb5; text-decoration: line-through; }
+      .ro-ap-chk { display: flex; align-items: flex-start; gap: 7px; font-size: 12px; line-height: 1.4; margin-bottom: 7px; cursor: pointer; color: #eef3ff; }
+      .ro-ap-chk:last-child { margin-bottom: 0; }
+      .ro-ap-chk input { margin-top: 2px; }
+      .ro-ap-stats { background: rgba(0, 0, 0, 0.25); border-radius: 8px; padding: 8px 10px; font-size: 12px; margin-bottom: 8px; line-height: 1.6; }
+      .ro-ap-stats b { color: #ffd573; }
+      .ro-ap-loot-list {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 5px;
+        max-height: 92px;
+        overflow-y: auto;
+        background: rgba(0, 0, 0, 0.2);
         border-radius: 8px;
-        padding: 8px 10px;
-        font-size: 12px;
+        padding: 6px 8px;
         margin-bottom: 8px;
-        line-height: 1.6;
       }
-      .ro-ap-stats b {
-        color: #ffd573;
-      }
-      .ro-ap-note {
+      .ro-ap-loot-tag {
         font-size: 11px;
-        color: #b7c4e0;
-        margin-top: 6px;
-        line-height: 1.45;
+        padding: 2px 6px;
+        border-radius: 6px;
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        background: rgba(255, 255, 255, 0.05);
       }
+      .ro-ap-empty { font-size: 11px; color: #94a5c7; }
+      .ro-ap-note { font-size: 11px; color: #b7c4e0; margin-top: 6px; line-height: 1.45; }
+      .ro-ap-msg { font-size: 11.5px; color: #7ee2a8; margin-top: 5px; min-height: 14px; }
+      .ro-ap-msg.err { color: #ff9a92; }
     `;
     document.head.appendChild(style);
 
@@ -890,6 +1600,10 @@
     `;
     document.body.appendChild(fabRoot);
 
+    toastEl = document.createElement("div");
+    toastEl.id = "ro-ap-toast";
+    document.body.appendChild(toastEl);
+
     bannerEl = document.createElement("div");
     bannerEl.id = "ro-ap-banner";
     bannerEl.innerHTML = `
@@ -898,23 +1612,42 @@
       <div class="ro-ap-banner-acts">
         <button type="button" class="ro-ap-btn primary" id="ro-ap-banner-now">立即重開</button>
         <button type="button" class="ro-ap-btn warn" id="ro-ap-banner-stop">停止循環</button>
+        <button type="button" class="ro-ap-btn icon-sm" id="ro-ap-banner-saver" title="OLED">🌙</button>
       </div>
     `;
     document.body.appendChild(bannerEl);
+
+    saverEl = document.createElement("div");
+    saverEl.id = "ro-ap-saver";
+    saverEl.innerHTML = `
+      <div id="ro-ap-saver-inner">
+        <div id="ro-ap-sv-info"></div>
+        <div class="ro-ap-sv-hpwrap"><div id="ro-ap-sv-hpbar"></div></div>
+        <div id="ro-ap-sv-hptxt"></div>
+        <button type="button" id="ro-ap-sv-unlock">
+          <span id="ro-ap-sv-unlock-fill"></span>
+          <span id="ro-ap-sv-unlock-lbl">長按 1.5 秒解鎖</span>
+        </button>
+      </div>
+    `;
+    document.body.appendChild(saverEl);
 
     modalEl = document.createElement("div");
     modalEl.id = "ro-ap-modal";
     modalEl.innerHTML = `
       <div id="ro-ap-panel">
         <div class="ro-ap-head">
-          <div class="ro-ap-title" id="ro-ap-title">🔁 結算自動重開（獨立模組）</div>
+          <div class="ro-ap-title" id="ro-ap-title">🔁 自動掛機 v2.0（獨立模組）</div>
           <button type="button" class="ro-ap-close" id="ro-ap-close">✕</button>
         </div>
 
-        <button type="button" class="ro-ap-btn primary ro-ap-main-toggle" id="ro-ap-toggle-main">▶ 開啟結算自動重開循環</button>
+        <div class="ro-ap-top-acts">
+          <button type="button" class="ro-ap-btn primary ro-ap-main-toggle" id="ro-ap-toggle-main">▶ 開啟自動循環</button>
+          <button type="button" class="ro-ap-btn ro-ap-saver-btn" id="ro-ap-open-saver">🌙 省電暗幕</button>
+        </div>
 
         <div class="ro-ap-sec">
-          <h4 id="ro-ap-sec-loop">循環重開規則</h4>
+          <h4 id="ro-ap-sec-loop">循環重開與停損規則</h4>
           <div class="ro-ap-sub-lbl" id="ro-ap-lbl-mode">重開條件：</div>
           <div class="ro-ap-grid" id="ro-ap-mode-grid"></div>
           <div class="ro-ap-sub-lbl" id="ro-ap-lbl-delay">結算倒數：</div>
@@ -923,19 +1656,49 @@
           <div class="ro-ap-grid" id="ro-ap-runs-grid"></div>
           <div class="ro-ap-sub-lbl" id="ro-ap-lbl-loss">連續戰敗停損：</div>
           <div class="ro-ap-grid" id="ro-ap-loss-grid"></div>
-        </div>
-
-        <div class="ro-ap-sec">
-          <h4 id="ro-ap-sec-assist">防卡關與手機輔助</h4>
-          <label class="ro-ap-chk"><input type="checkbox" id="ro-ap-autopick" /><span></span></label>
-          <label class="ro-ap-chk"><input type="checkbox" id="ro-ap-autochest" /><span></span></label>
-          <label class="ro-ap-chk"><input type="checkbox" id="ro-ap-autodeity" /><span></span></label>
+          <div class="ro-ap-sub-lbl" id="ro-ap-lbl-time">定時停刷上限：</div>
+          <div class="ro-ap-grid" id="ro-ap-time-grid" style="margin-bottom:8px;"></div>
+          <label class="ro-ap-chk"><input type="checkbox" id="ro-ap-vibe-card" /><span></span></label>
+          <label class="ro-ap-chk"><input type="checkbox" id="ro-ap-stop-card" /><span></span></label>
+          <label class="ro-ap-chk"><input type="checkbox" id="ro-ap-stop-bat" /><span></span></label>
           <label class="ro-ap-chk"><input type="checkbox" id="ro-ap-wakelock" /><span></span></label>
         </div>
 
         <div class="ro-ap-sec">
-          <h4 id="ro-ap-sec-stats">本輪循環戰績</h4>
+          <h4 id="ro-ap-sec-move">精簡撿物與月夜貓躲鐘</h4>
+          <label class="ro-ap-chk"><input type="checkbox" id="ro-ap-autobell" /><span></span></label>
+          <label class="ro-ap-chk"><input type="checkbox" id="ro-ap-autopickup" /><span></span></label>
+          <div class="ro-ap-sub-chks">
+            <label class="ro-ap-chk" style="margin:0;"><input type="checkbox" id="ro-ap-pick-meat" /><span></span></label>
+            <label class="ro-ap-chk" style="margin:0;"><input type="checkbox" id="ro-ap-pick-magnet" /><span></span></label>
+            <label class="ro-ap-chk" style="margin:0;"><input type="checkbox" id="ro-ap-pick-chest" /><span></span></label>
+          </div>
+        </div>
+
+        <div class="ro-ap-sec">
+          <h4 id="ro-ap-sec-pick">智慧選技與職業腳本</h4>
+          <label class="ro-ap-chk"><input type="checkbox" id="ro-ap-autopick" /><span></span></label>
+          <label class="ro-ap-chk"><input type="checkbox" id="ro-ap-autochest" /><span></span></label>
+          <label class="ro-ap-chk"><input type="checkbox" id="ro-ap-autodeity" /><span></span></label>
+          <div class="ro-ap-sub-lbl" id="ro-ap-lbl-strat">通用保底策略：</div>
+          <div class="ro-ap-grid" id="ro-ap-strat-grid"></div>
+          <div class="ro-ap-sub-lbl" id="ro-ap-lbl-class">依職業腳本：</div>
+          <div class="ro-ap-grid" id="ro-ap-class-tabs" style="margin-bottom:7px;"></div>
+          <div class="ro-ap-grid" id="ro-ap-skill-chips"></div>
+          <div class="ro-ap-sub-lbl" id="ro-ap-lbl-aspect">此職業偏好升級詞條：</div>
+          <div class="ro-ap-grid" id="ro-ap-aspect-chips" style="margin-bottom:8px;"></div>
+          <div class="ro-ap-grid">
+            <button type="button" class="ro-ap-btn" id="ro-ap-script-export">📋 匯出腳本碼</button>
+            <button type="button" class="ro-ap-btn" id="ro-ap-script-import">📥 匯入腳本碼</button>
+            <button type="button" class="ro-ap-btn warn" id="ro-ap-script-clear">🗑️ 清空此職</button>
+          </div>
+          <div class="ro-ap-msg" id="ro-ap-script-msg"></div>
+        </div>
+
+        <div class="ro-ap-sec">
+          <h4 id="ro-ap-sec-stats">本輪戰績與戰利品明細</h4>
           <div class="ro-ap-stats" id="ro-ap-stats-box"></div>
+          <div class="ro-ap-loot-list" id="ro-ap-loot-list"></div>
           <div class="ro-ap-grid">
             <button type="button" class="ro-ap-btn primary" id="ro-ap-replay-now">🔁 立即重開上一關</button>
             <button type="button" class="ro-ap-btn" id="ro-ap-reset-stats">歸零戰績</button>
@@ -944,7 +1707,7 @@
         </div>
 
         <div class="ro-ap-sec">
-          <h4 id="ro-ap-sec-ui">按鈕外觀與位置</h4>
+          <h4 id="ro-ap-sec-ui">按鈕外觀與操作</h4>
           <div class="ro-ap-sub-lbl" id="ro-ap-lbl-pos">按鈕位置：</div>
           <div class="ro-ap-grid" id="ro-ap-pos-grid" style="margin-bottom:8px;"></div>
           <label class="ro-ap-chk"><input type="checkbox" id="ro-ap-icon-only" /><span></span></label>
@@ -961,19 +1724,43 @@
     fabDot = document.getElementById("ro-ap-fab-dot");
     bannerTextEl = document.getElementById("ro-ap-banner-text");
     bannerBarEl = document.getElementById("ro-ap-banner-bar");
+    saverInnerEl = document.getElementById("ro-ap-saver-inner");
+    saverInfoEl = document.getElementById("ro-ap-sv-info");
+    saverHpBarEl = document.getElementById("ro-ap-sv-hpbar");
+    saverHpTxtEl = document.getElementById("ro-ap-sv-hptxt");
+    saverUnlockBtn = document.getElementById("ro-ap-sv-unlock");
+    saverUnlockFill = document.getElementById("ro-ap-sv-unlock-fill");
+
     toggleMainBtn = document.getElementById("ro-ap-toggle-main");
+    openSaverBtn = document.getElementById("ro-ap-open-saver");
     replayNowBtn = document.getElementById("ro-ap-replay-now");
     resetStatsBtn = document.getElementById("ro-ap-reset-stats");
     statsBoxEl = document.getElementById("ro-ap-stats-box");
+    lootListEl = document.getElementById("ro-ap-loot-list");
     statusNoteEl = document.getElementById("ro-ap-status-note");
     modeGrid = document.getElementById("ro-ap-mode-grid");
     delayGrid = document.getElementById("ro-ap-delay-grid");
     runsGrid = document.getElementById("ro-ap-runs-grid");
     lossGrid = document.getElementById("ro-ap-loss-grid");
+    timeGrid = document.getElementById("ro-ap-time-grid");
+    stratGrid = document.getElementById("ro-ap-strat-grid");
+    classTabsEl = document.getElementById("ro-ap-class-tabs");
+    skillChipsEl = document.getElementById("ro-ap-skill-chips");
+    aspectChipsEl = document.getElementById("ro-ap-aspect-chips");
+    scriptMsgEl = document.getElementById("ro-ap-script-msg");
     posGrid = document.getElementById("ro-ap-pos-grid");
+
     chkAutoPick = document.getElementById("ro-ap-autopick");
     chkAutoChest = document.getElementById("ro-ap-autochest");
     chkAutoDeity = document.getElementById("ro-ap-autodeity");
+    chkAutoBell = document.getElementById("ro-ap-autobell");
+    chkAutoPickup = document.getElementById("ro-ap-autopickup");
+    chkPickMeat = document.getElementById("ro-ap-pick-meat");
+    chkPickMagnet = document.getElementById("ro-ap-pick-magnet");
+    chkPickChest = document.getElementById("ro-ap-pick-chest");
+    chkVibeCard = document.getElementById("ro-ap-vibe-card");
+    chkStopCard = document.getElementById("ro-ap-stop-card");
+    chkStopBattery = document.getElementById("ro-ap-stop-bat");
     chkWakeLock = document.getElementById("ro-ap-wakelock");
     chkFabIconOnly = document.getElementById("ro-ap-icon-only");
 
@@ -996,11 +1783,24 @@
     buildButtons(delayGrid, [1, 3, 5, 10], (v) => { state.delaySec = v; });
     buildButtons(runsGrid, [0, 10, 30, 50, 100], (v) => { state.maxRuns = v; });
     buildButtons(lossGrid, [0, 1, 3, 5], (v) => { state.maxLosses = v; });
+    buildButtons(timeGrid, [0, 15, 30, 60, 120], (v) => {
+      state.maxMinutes = v;
+      if (state.enabled && v > 0 && !session.startedAt) session.startedAt = Date.now();
+    });
+    buildButtons(stratGrid, ["vanilla", "balanced", "dps", "survive"], (v) => { state.pickStrategy = v; });
     buildButtons(posGrid, ["bl", "br2", "br", "tr", "tl", "tc"], (v) => { state.fabPos = v; });
 
     chkAutoPick.onchange = () => { state.autoPick = chkAutoPick.checked; saveState(); refreshUI(); };
     chkAutoChest.onchange = () => { state.autoChest = chkAutoChest.checked; saveState(); refreshUI(); };
     chkAutoDeity.onchange = () => { state.autoDeity = chkAutoDeity.checked; saveState(); refreshUI(); };
+    chkAutoBell.onchange = () => { state.autoBell = chkAutoBell.checked; saveState(); refreshUI(); };
+    chkAutoPickup.onchange = () => { state.autoPickup = chkAutoPickup.checked; saveState(); refreshUI(); };
+    chkPickMeat.onchange = () => { state.pickMeat = chkPickMeat.checked; saveState(); refreshUI(); };
+    chkPickMagnet.onchange = () => { state.pickMagnet = chkPickMagnet.checked; saveState(); refreshUI(); };
+    chkPickChest.onchange = () => { state.pickChest = chkPickChest.checked; saveState(); refreshUI(); };
+    chkVibeCard.onchange = () => { state.vibrateOnCard = chkVibeCard.checked; saveState(); refreshUI(); };
+    chkStopCard.onchange = () => { state.stopOnCard = chkStopCard.checked; saveState(); refreshUI(); };
+    chkStopBattery.onchange = () => { state.stopLowBattery = chkStopBattery.checked; saveState(); refreshUI(); };
     chkWakeLock.onchange = () => { state.wakeLock = chkWakeLock.checked; saveState(); void syncWakeLock(); refreshUI(); };
     chkFabIconOnly.onchange = () => { state.fabIconOnly = chkFabIconOnly.checked; saveState(); refreshUI(); };
 
@@ -1015,21 +1815,9 @@
       updateBanner();
     };
 
-    toggleMainBtn.onclick = () => {
-      state.enabled = !state.enabled;
-      if (!state.enabled) {
-        cancelCountdown(tl("已手動停止循環", "Loop stopped manually", "手動で周回を停止しました"));
-      } else {
-        session.lossStreak = 0;
-        session.lastStatus = tl("循環已開啟，等待關卡結算", "Loop enabled — waiting for stage end", "周回ON・リザルト待機中");
-        if (isGameoverVisible() && canReplayCurrent()) {
-          startCountdown(getLastStageLabel());
-        }
-      }
-      saveState();
-      void syncWakeLock();
-      refreshUI();
-    };
+    toggleMainBtn.onclick = () => setEnabled(!state.enabled, false);
+    openSaverBtn.onclick = openSaver;
+    document.getElementById("ro-ap-banner-saver").onclick = openSaver;
 
     replayNowBtn.onclick = () => {
       closeModal();
@@ -1044,28 +1832,155 @@
       session.loot = 0;
       session.cards = 0;
       session.eggs = 0;
-      session.lastStatus = tl("戰績已歸零", "Session stats cleared", "戦績をリセットしました");
+      session.lootLog.clear();
+      if (state.enabled) session.startedAt = Date.now();
+      session.lastStatus = tl("戰績與戰利品明細已歸零", "Stats & loot log cleared", "戦績・ドロップ明細をリセットしました");
       refreshUI();
     };
 
-    document.getElementById("ro-ap-banner-now").onclick = () => {
-      triggerReplayNow();
+    // Export / Import / Clear class scripts
+    const setScriptMsg = (text, isErr = false) => {
+      if (!scriptMsgEl) return;
+      scriptMsgEl.textContent = text;
+      scriptMsgEl.classList.toggle("err", isErr);
     };
-    document.getElementById("ro-ap-banner-stop").onclick = () => {
-      state.enabled = false;
-      saveState();
-      void syncWakeLock();
-      cancelCountdown(tl("已停止循環", "Loop stopped", "周回を停止しました"));
+    document.getElementById("ro-ap-script-export").onclick = async () => {
+      try {
+        const json = JSON.stringify(state.classScripts);
+        const bytes = new TextEncoder().encode(json);
+        let bin = "";
+        for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+        const codeStr = "ROAP1:" + btoa(bin);
+        if (navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(codeStr);
+          setScriptMsg(tl("已複製職業腳本碼到剪貼簿！", "Copied class scripts code!", "職業スクリプトコードをコピーしました！"));
+        } else {
+          window.prompt(tl("請複製腳本碼：", "Copy script code:", "コードをコピー:"), codeStr);
+        }
+      } catch {
+        setScriptMsg(tl("匯出失敗", "Export failed", "エクスポート失敗"), true);
+      }
+    };
+    document.getElementById("ro-ap-script-import").onclick = () => {
+      const raw = window.prompt(tl("貼上職業腳本碼（ROAP1:...）：", "Paste script code (ROAP1:...):", "スクリプトコードを貼り付け（ROAP1:...）："));
+      if (!raw) return;
+      try {
+        const trimmed = raw.trim();
+        let parsed;
+        if (trimmed.startsWith("ROAP1:")) {
+          const bin = atob(trimmed.slice(6));
+          const bytes = new Uint8Array(bin.length);
+          for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+          parsed = JSON.parse(new TextDecoder().decode(bytes));
+        } else {
+          parsed = JSON.parse(trimmed);
+        }
+        if (!parsed || typeof parsed !== "object") throw new Error("bad");
+        const next = {};
+        for (const [cid, val] of Object.entries(parsed)) {
+          if (typeof cid === "string" && cid) next[cid] = sanitizeScript(val);
+        }
+        state.classScripts = next;
+        saveState();
+        renderClassScriptEditor();
+        setScriptMsg(tl("已成功匯入職業腳本！", "Imported class scripts!", "職業スクリプトを読み込みました！"));
+      } catch {
+        setScriptMsg(tl("腳本碼格式錯誤，請確認完整複製。", "Invalid script code.", "コード形式が正しくありません。"), true);
+      }
+    };
+    document.getElementById("ro-ap-script-clear").onclick = () => {
+      if (!selectedClassId) return;
+      setClassScript(selectedClassId, { priority: [], avoid: [], aspects: [] });
+      renderClassScriptEditor();
+      setScriptMsg(tl("已清空目前職業腳本。", "Cleared script for this class.", "この職業のスクリプトを初期化しました。"));
     };
 
-    fabBtn.onclick = openModal;
+    document.getElementById("ro-ap-banner-now").onclick = () => triggerReplayNow();
+    document.getElementById("ro-ap-banner-stop").onclick = () => setEnabled(false, false);
+
+    // Item 3: Long-press (450ms) FAB to quick-toggle, short-tap to open modal
+    let lpTimer = null;
+    let lpFired = false;
+    let lpStartX = 0;
+    let lpStartY = 0;
+    const clearLp = () => {
+      if (lpTimer) {
+        clearTimeout(lpTimer);
+        lpTimer = null;
+      }
+    };
+    fabBtn.addEventListener("contextmenu", (e) => e.preventDefault());
+    fabBtn.addEventListener("pointerdown", (e) => {
+      lpFired = false;
+      lpStartX = e.clientX || 0;
+      lpStartY = e.clientY || 0;
+      clearLp();
+      lpTimer = setTimeout(() => {
+        lpFired = true;
+        lpTimer = null;
+        vibe(35);
+        setEnabled(!state.enabled, true);
+      }, 450);
+    });
+    fabBtn.addEventListener("pointermove", (e) => {
+      if (!lpTimer) return;
+      if (Math.hypot((e.clientX || 0) - lpStartX, (e.clientY || 0) - lpStartY) > 12) clearLp();
+    });
+    fabBtn.addEventListener("pointerup", clearLp);
+    fabBtn.addEventListener("pointercancel", clearLp);
+    fabBtn.onclick = () => {
+      if (lpFired) {
+        lpFired = false;
+        return;
+      }
+      openModal();
+    };
+
+    // Item 1: Hold 1.5s to unlock OLED power-saver
+    let unlockRaf = null;
+    let unlockStart = 0;
+    const HOLD_MS = 1500;
+    const resetUnlock = () => {
+      if (unlockRaf) {
+        cancelAnimationFrame(unlockRaf);
+        unlockRaf = null;
+      }
+      unlockStart = 0;
+      if (saverUnlockFill) saverUnlockFill.style.width = "0%";
+    };
+    const tickUnlock = () => {
+      if (!unlockStart) return;
+      const pct = Math.min(100, ((performance.now() - unlockStart) / HOLD_MS) * 100);
+      if (saverUnlockFill) saverUnlockFill.style.width = `${pct}%`;
+      if (pct >= 100) {
+        vibe(30);
+        resetUnlock();
+        closeSaver();
+        return;
+      }
+      unlockRaf = requestAnimationFrame(tickUnlock);
+    };
+    saverUnlockBtn.addEventListener("contextmenu", (e) => e.preventDefault());
+    saverUnlockBtn.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      resetUnlock();
+      unlockStart = performance.now();
+      unlockRaf = requestAnimationFrame(tickUnlock);
+    });
+    saverUnlockBtn.addEventListener("pointerup", resetUnlock);
+    saverUnlockBtn.addEventListener("pointercancel", resetUnlock);
+    saverUnlockBtn.addEventListener("pointerleave", resetUnlock);
+
     document.getElementById("ro-ap-close").onclick = closeModal;
     document.getElementById("ro-ap-close-bottom").onclick = closeModal;
     modalEl.onclick = (e) => {
       if (e.target === modalEl) closeModal();
     };
     window.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && modalOpen) closeModal();
+      if (e.key === "Escape") {
+        if (saverOpen) closeSaver();
+        else if (modalOpen) closeModal();
+      }
     });
 
     const btnRestart = document.getElementById("btn-restart");
