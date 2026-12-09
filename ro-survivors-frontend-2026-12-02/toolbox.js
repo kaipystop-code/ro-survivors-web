@@ -224,10 +224,19 @@
     }
 
     if (state.showAttackRing) {
-      const bw = game.weapons?.find((wItem) => wItem && wItem.id === game.basicAttack);
-      const rawR = typeof bw?.def?.range === "function" ? bw.def.range(bw.level) : (bw?.def?.range ?? bw?.range ?? 0);
-      const reach = (1 + (game.skillMod?.(game.basicAttack)?.reach || 0)) * (game.stats?.reachMult || 1);
-      const atkR = rawR > 0 ? rawR * reach + 30 : 0;
+      const bw = game.weapons?.find((wItem) => wItem && wItem.id === game.basicAttack) || game.weapons?.[0];
+      const cfgRange = bw?.cfg?.range ?? bw?.def?.range ?? bw?.range;
+      let atkR = 0;
+      if (typeof cfgRange === "function") {
+        const rawR = Number(cfgRange(bw.level || 1)) || 0;
+        const reach = (1 + (game.skillMod?.(bw.id)?.reach || 0)) * (game.stats?.reachMult || 1);
+        atkR = rawR > 0 ? rawR * reach + 30 : 0;
+      } else if (typeof cfgRange === "number" && cfgRange > 0) {
+        const reach = (1 + (game.skillMod?.(bw.id)?.reach || 0)) * (game.stats?.reachMult || 1);
+        atkR = cfgRange * reach + 30;
+      } else if (typeof bw?.pierceChance === "function") {
+        atkR = 600;
+      }
       if (atkR > 0) {
         drawWorldCircle(c2d, game, px, py - 20, atkR, "rgba(255, 213, 74, 0.72)", [6, 5], 2);
       }
@@ -620,9 +629,15 @@
                     })
                     .join("");
                 }
-                const rawVal = d.key === "pickupRadius"
-                  ? (Number(st[d.key]) || 0) + (typeof game.buffValue === "function" ? (Number(game.buffValue("pickup")) || 0) : 0)
-                  : st[d.key];
+                let rawVal = st[d.key];
+                if (d.key === "pickupRadius") {
+                  rawVal = (Number(st[d.key]) || 0) + (typeof game.buffValue === "function" ? (Number(game.buffValue("pickup")) || 0) : 0);
+                } else if (d.key === "pierceChance") {
+                  const bw = game.weapons?.find((wItem) => wItem && wItem.id === game.basicAttack) || game.weapons?.[0];
+                  if (typeof bw?.pierceChance === "function") {
+                    rawVal = Math.min(0.75, Math.max(0, Number(bw.pierceChance(game)) || 0));
+                  }
+                }
                 return `<div>${statLabel(d)} <b>${d.fmt(rawVal)}</b></div>`;
               });
             hud.style.display = "block";
@@ -943,6 +958,7 @@
     let selectedUid = null;
     let pendingChoice = null; // { uid, idx, oldAffix, newAffix, isSkill }
     let bagCollapsed = false;
+    let jobOnly = true;
     let animTimers = [];
     const clearAnimTimers = () => {
       for (const tid of animTimers) clearTimeout(tid);
@@ -1101,6 +1117,10 @@
             "ルール：1〜4枠は<b>1枠のみ</b>選択して再鋳造可能（選択後は固定）；5枠目のスキル系は独立して再鋳造できます。"
           )}
         </div>
+        <label style="display:flex;align-items:center;gap:6px;font-size:12.5px;color:#ffe39b;cursor:pointer;user-select:none;">
+          <input type="checkbox" id="ro-ench-jobonly" ${jobOnly ? "checked" : ""} />
+          <span>${tl("僅限目前角色職業技能", "Current character job skills only", "現在の職業スキルのみ抽選")}</span>
+        </label>
       `;
 
       item.affixes.forEach((aff, idx) => {
@@ -1136,6 +1156,10 @@
       });
 
       detailEl.innerHTML = html;
+      const jobOnlyEl = detailEl.querySelector("#ro-ench-jobonly");
+      if (jobOnlyEl) {
+        jobOnlyEl.onchange = () => { jobOnly = jobOnlyEl.checked; };
+      }
 
       const showComparePopup = () => {
         if (!pendingChoice || pendingChoice.uid !== item.uid) return;
@@ -1151,7 +1175,7 @@
         for (let k = 0; k < 6; k++) {
           try {
             const fake = pendingChoice.isSkill
-              ? core.rerollSkill(item.itemId, tier, ctx.char?.job)
+              ? core.rerollSkill(item.itemId, tier, ctx.char?.job, jobOnly)
               : core.rerollSlot(item.itemId, tier, item.affixes, pendingChoice.idx);
             const ft = core.formatAffix(fake, rMult);
             if (ft) decoys.push(ft);
@@ -1246,7 +1270,7 @@
           if (!curItem || (curAcc.kafra || 0) < cost) return;
 
           const newAffix = isSkill
-            ? core.rerollSkill(curItem.itemId, tier, ctx.char?.job)
+            ? core.rerollSkill(curItem.itemId, tier, ctx.char?.job, jobOnly)
             : core.rerollSlot(curItem.itemId, tier, curItem.affixes, idx);
 
           curAcc.kafra -= cost;
@@ -1738,7 +1762,7 @@
         </div>
 
         <div class="ro-tb-sec">
-          <h4><span>📜 版本更新內容</span><span id="ro-tb-news-ver" style="color:#ffe39a;">v1.20</span></h4>
+          <h4><span>📜 版本更新內容</span><span id="ro-tb-news-ver" style="color:#ffe39a;">v1.21</span></h4>
           <div class="ro-tb-grid" id="ro-tb-news-tabs" style="margin-bottom:8px;"></div>
           <div id="ro-tb-news-body" style="background:rgba(12,15,24,0.72);color:#f3efe6;border:1px solid rgba(255,255,255,0.12);border-radius:8px;padding:8px 10px;font-size:11.5px;line-height:1.55;max-height:170px;overflow-y:auto;"></div>
         </div>
@@ -1752,6 +1776,15 @@
     document.body.appendChild(modal);
 
     const TOOLBOX_CHANGELOG = [
+      {
+        ver: "v1.21",
+        date: "2026-12-09",
+        items: [
+          ["修正", "修正附魔重鑄師「目前裝備中」清單總是顯示 0 件的問題，現在會正確列出身上穿戴的可重鑄裝備。", "Fixed the Enchanter's 'Equipped' list always showing 0 items so worn eligible gear displays properly.", "エンチャント職人の「装備中」一覧が常に0件になっていた不具合を修正し、装備中の対象アイテムが正しく表示されるようになりました。"],
+          ["新增", "附魔重鑄師新增「僅限目前角色職業技能」勾選開關（預設開啟），重洗共用防具／飾品的技能詞條時不再洗到其他職業技能。", "Added 'Current character job skills only' toggle (enabled by default) in the Enchanter so shared gear won't roll skills from other jobs.", "エンチャント職人に「現在の職業スキルのみ抽選」オプション（初期値ON）を追加し、共用防具でも他職スキルが抽選されないように改善。"],
+          ["修正", "修正「顯示普攻距離圈」未顯示的問題，並讓戰鬥小視窗的「貫穿」同步顯示實際普攻貫穿率（含持弓加成與技能卡加成）。", "Fixed the Basic Attack Range Ring not appearing, and synced the HUD Pierce stat with real basic-attack pierce chance.", "「通常攻撃範囲リング」が表示されない不具合を修正し、戦闘HUDの「貫通」に実際の通常攻撃貫通率（弓ボーナスやカード効果含む）を反映しました。"],
+        ],
+      },
       {
         ver: "v1.20",
         date: "2026-12-09",
@@ -1915,6 +1948,8 @@
       },
     ];
     let activeNewsIdx = 0;
+    let showAllNewsTabs = false;
+    const NEWS_RECENT_COUNT = 5;
     const newsTabsEl = document.getElementById("ro-tb-news-tabs");
     const newsBodyEl = document.getElementById("ro-tb-news-body");
     const newsVerEl = document.getElementById("ro-tb-news-ver");
@@ -1930,10 +1965,43 @@
       "調整": ["調整", "Adjust", "調整"],
       "改善": ["改善", "Improve", "改善"],
     };
+    function renderNewsTabs() {
+      newsTabsEl.innerHTML = "";
+      const limit = showAllNewsTabs ? TOOLBOX_CHANGELOG.length : Math.min(NEWS_RECENT_COUNT, TOOLBOX_CHANGELOG.length);
+      for (let idx = 0; idx < limit; idx++) {
+        const entry = TOOLBOX_CHANGELOG[idx];
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "ro-tb-btn" + (idx === activeNewsIdx ? " active" : "");
+        b.style.padding = "4px 8px";
+        b.style.fontSize = "11px";
+        b.dataset.idx = String(idx);
+        b.textContent = entry.ver;
+        b.onclick = () => { activeNewsIdx = idx; renderNews(); };
+        newsTabsEl.appendChild(b);
+      }
+      const olderCnt = TOOLBOX_CHANGELOG.length - NEWS_RECENT_COUNT;
+      if (olderCnt > 0) {
+        const toggleBtn = document.createElement("button");
+        toggleBtn.type = "button";
+        toggleBtn.className = "ro-tb-btn";
+        toggleBtn.style.padding = "4px 8px";
+        toggleBtn.style.fontSize = "11px";
+        toggleBtn.style.opacity = "0.88";
+        toggleBtn.textContent = showAllNewsTabs
+          ? tl("▾ 收合", "▾ Less", "▾ 閉じる")
+          : tl(`較舊 (${olderCnt}) ▸`, `Older (${olderCnt}) ▸`, `過去 (${olderCnt}) ▸`);
+        toggleBtn.onclick = () => {
+          showAllNewsTabs = !showAllNewsTabs;
+          renderNewsTabs();
+        };
+        newsTabsEl.appendChild(toggleBtn);
+      }
+    }
     function renderNews() {
       const entry = TOOLBOX_CHANGELOG[activeNewsIdx] || TOOLBOX_CHANGELOG[0];
       newsVerEl.textContent = `${entry.ver} · ${entry.date}`;
-      for (const btn of newsTabsEl.querySelectorAll("button")) {
+      for (const btn of newsTabsEl.querySelectorAll("button[data-idx]")) {
         btn.classList.toggle("active", Number(btn.dataset.idx) === activeNewsIdx);
       }
       newsBodyEl.innerHTML = entry.items
@@ -1945,17 +2013,7 @@
         })
         .join("");
     }
-    TOOLBOX_CHANGELOG.forEach((entry, idx) => {
-      const b = document.createElement("button");
-      b.type = "button";
-      b.className = "ro-tb-btn";
-      b.style.padding = "4px 8px";
-      b.style.fontSize = "11px";
-      b.dataset.idx = String(idx);
-      b.textContent = entry.ver;
-      b.onclick = () => { activeNewsIdx = idx; renderNews(); };
-      newsTabsEl.appendChild(b);
-    });
+    renderNewsTabs();
     renderNews();
 
     const canvasEl = document.createElement("canvas");
