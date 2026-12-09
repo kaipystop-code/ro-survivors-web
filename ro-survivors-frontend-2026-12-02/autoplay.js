@@ -394,7 +394,12 @@
 
   function isBasicSkillId(game, id) {
     if (!id) return false;
-    return Boolean(id === game?.weaponBasic || id === game?.basicAttack || (game?.weapons?.[0] && id === game.weapons[0].id));
+    return Boolean(
+      String(id).startsWith("atk_") ||
+      id === game?.weaponBasic ||
+      id === game?.basicAttack ||
+      (game?.weapons?.[0] && id === game.weapons[0].id)
+    );
   }
 
   function pickLevelCard(game, choices) {
@@ -410,11 +415,13 @@
     const priSet = new Set(script.priority);
     const selSet = new Set(script.selected);
     const avoidSet = new Set(script.avoid);
+    const hasAvoidBasic = script.avoid.some((id) => isBasicSkillId(game, id));
+    const banishBasic = Boolean(script.autoBanishBasic || hasAvoidBasic);
     const designatedSet = new Set([...script.priority, ...script.selected]);
-    const all4Set = new Set([...script.priority, ...script.selected, ...script.avoid]);
+    const all4Set = new Set([...script.priority, ...script.selected, ...script.avoid].filter((id) => !isBasicSkillId(game, id)));
     const maxSkills = Number(game?.maxSkills) || 4;
     const curSlots = Array.isArray(game?.slots) ? game.slots : [];
-    const slotsFull = curSlots.length >= Math.min(maxSkills, all4Set.size || 4);
+    const slotsFull = curSlots.length >= Math.min(maxSkills, 4);
 
     // 1. Banish ONLY starts after skill slots are full (4 slots full)
     if (slotsFull && typeof game?.banishCard === "function" && (game?.perksLeft?.banish || 0) > 0) {
@@ -428,7 +435,7 @@
           if (!c || c.id === "potion") continue;
           const isBasic = isBasicSkillId(game, c.id);
 
-          if (script.autoBanishBasic && isBasic) {
+          if (banishBasic && isBasic) {
             targetIdx = i;
             break;
           }
@@ -539,11 +546,11 @@
       let sc = 0;
 
       if (game?.focused?.has?.(c.id)) sc += 100000;
-      if (script.autoBanishBasic && isBasicSkillId(game, c.id)) sc -= 45000;
+      if (banishBasic && isBasicSkillId(game, c.id)) sc -= 45000;
 
       const priIdx = script.priority.indexOf(c.id);
       const selIdx = script.selected.indexOf(c.id);
-      const isAvoid = avoidSet.has(c.id);
+      const isAvoid = avoidSet.has(c.id) || (hasAvoidBasic && isBasicSkillId(game, c.id));
       const isDes = priIdx >= 0 || selIdx >= 0;
       const isMust = hitsMust(c);
       const rarity = Number(c.rarity) || 0;
