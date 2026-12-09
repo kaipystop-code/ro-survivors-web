@@ -28,6 +28,7 @@
     autoPick: true,
     autoChest: true,
     autoDeity: true,
+    popupPick: false,
     pickStrategy: "balanced", // "vanilla" | "balanced" | "dps" | "survive"
     classScripts: {}, // { [classId]: { priority: string[], avoid: string[], aspects: string[] } }
     autoBell: true,
@@ -175,6 +176,7 @@
         autoPick: p.autoPick !== undefined ? Boolean(p.autoPick) : true,
         autoChest: p.autoChest !== undefined ? Boolean(p.autoChest) : true,
         autoDeity: p.autoDeity !== undefined ? Boolean(p.autoDeity) : true,
+        popupPick: Boolean(p.popupPick),
         pickStrategy: ["vanilla", "balanced", "dps", "survive"].includes(p.pickStrategy) ? p.pickStrategy : "balanced",
         classScripts: scripts,
         autoBell: p.autoBell !== undefined ? Boolean(p.autoBell) : true,
@@ -230,6 +232,7 @@
     rerolled: 0,
     lootLog: new Map(), // key -> { type, name, q, count }
     lastStatus: "",
+    lastDecision: "",
   };
 
   function saveState() {
@@ -610,6 +613,10 @@
       }
     }
 
+    if (best) {
+      const nm = bridge?.skillName ? bridge.skillName(best.id) : best.id;
+      session.lastDecision = `${tl("升級選", "Lvl", "Lv")}: ${nm}`;
+    }
     return best;
   }
 
@@ -843,6 +850,9 @@
       } catch {}
     }
 
+    if (best) {
+      session.lastDecision = `${tl("寶箱選", "Chest", "箱")}: ${best.slot}/${best.item}`;
+    }
     return best;
   }
 
@@ -1205,6 +1215,14 @@
     startCountdown(stageLabel);
   }
 
+  let popupPickTimer = null;
+  function cancelPopupPick() {
+    if (popupPickTimer) {
+      clearTimeout(popupPickTimer);
+      popupPickTimer = null;
+    }
+  }
+
   window.__roAutoplay = {
     bind(api) {
       bridge = api || null;
@@ -1215,6 +1233,22 @@
     },
     shouldAutoDeity() {
       return Boolean(state.enabled && state.autoDeity);
+    },
+    shouldPopupPick() {
+      return Boolean(state.enabled && state.popupPick);
+    },
+    onPopupPick(kind, game, confirmFn) {
+      cancelPopupPick();
+      if (!state.enabled || !state.popupPick || typeof confirmFn !== "function") return;
+      popupPickTimer = setTimeout(() => {
+        popupPickTimer = null;
+        if (!state.enabled || !state.popupPick) return;
+        const pk = document.getElementById("picker");
+        if (pk && pk.classList.contains("hidden")) return;
+        try {
+          confirmFn();
+        } catch {}
+      }, 800);
     },
     pickLevelCard(game, choices) {
       return pickLevelCard(game, choices);
@@ -1234,6 +1268,7 @@
       activeBell = null;
       lastMoveTarget = null;
       moveStatusText = "";
+      cancelPopupPick();
       cancelCountdown();
       void syncWakeLock();
       refreshUI();
@@ -1297,6 +1332,7 @@
   let posGrid = null;
 
   let chkAutoPick = null;
+  let chkPopupPick = null;
   let chkAutoChest = null;
   let chkAutoDeity = null;
   let chkAutoBell = null;
@@ -1986,6 +2022,7 @@
     setChkLabel("ro-ap-autopick", tl("<b>自動選技</b>（升級不暫停，依下方策略／職業腳本自動選）", "<b>Auto-Pick Skills</b> (no pause, uses script/strategy below)", "<b>自動スキル選択</b>（一時停止せず下のスクリプトで選択）"));
     setChkLabel("ro-ap-autochest", tl("<b>自動開寶箱</b>（開箱不暫停，依下方 6 槽位腳本自動選）", "<b>Auto-Open Chests</b> (no pause, uses 6-slot script below)", "<b>自動宝箱</b>（一時停止せず下の6枠設定で選択）"));
     setChkLabel("ro-ap-autodeity", tl("<b>自動選神明（依職業腳本 ★優先順位）</b>", "<b>Auto-Pick Deity (follows ★priority)</b>", "<b>Deity自動選択（★優先順）</b>"));
+    setChkLabel("ro-ap-popuppick", tl("<b>彈窗再自動選</b>（先顯示選卡視窗約 0.8 秒再選，方便確認腳本）", "<b>Popup Then Auto-Pick</b> (shows cards ~0.8s before picking)", "<b>ポップアップ後に自動選択</b>（約0.8秒表示後に選択）"));
     setChkLabel("ro-ap-autobell", tl("<b>月夜貓大鐘自動進安全圈</b>（被封印時先靠近封印小王，解封即進圈）", "<b>Moonlight Bell Auto-Safe Zone</b> (approaches seal boss if sealed)", "<b>月夜猫の鐘 自動安全圏</b>（封印時はボスへ接近）"));
     setChkLabel("ro-ap-autopickup", tl("<b>精簡自動撿物</b>（拉觸控搖桿立即手動讓權 2 秒）", "<b>Smart Pickup Move</b> (yields 2s on manual joystick)", "<b>軽量アイテム回収</b>（手動操作時は2秒譲歩）"));
     setChkLabel("ro-ap-pick-meat", tl("🍖 肉塊（HP &lt; 80%）", "🍖 Meat (&lt;80% HP)", "🍖 肉（HP80%未満）"));
@@ -2076,6 +2113,7 @@
     if (chkAutoPick) chkAutoPick.checked = state.autoPick;
     if (chkAutoChest) chkAutoChest.checked = state.autoChest;
     if (chkAutoDeity) chkAutoDeity.checked = state.autoDeity;
+    if (chkPopupPick) chkPopupPick.checked = state.popupPick;
     if (chkAutoBell) chkAutoBell.checked = state.autoBell;
     if (chkAutoPickup) chkAutoPickup.checked = state.autoPickup;
     if (chkPickMeat) { chkPickMeat.checked = state.pickMeat; chkPickMeat.disabled = !state.autoPickup; }
@@ -2104,7 +2142,8 @@
         `${tl("完成場次", "Runs", "回数")}：<b>${session.runs}${capStr}</b>（${tl("勝", "W", "勝")} <b>${session.wins}</b> / ${tl("敗", "L", "敗")} <b>${session.losses}</b>${session.lossStreak > 0 ? ` · ${tl("連敗", "Streak", "連敗")} <b>${session.lossStreak}</b>` : ""}）${timeStr}${batStr}`,
         `${tl("累計掉落", "Loot", "累計")}：${tl("裝備", "Gear", "装備")} <b>${session.loot}</b> · ${tl("卡片", "Cards", "カード")} <b>${session.cards}</b> · ${tl("寵物蛋", "Eggs", "卵")} <b>${session.eggs}</b>`,
         `🚫 ${tl("自動放逐", "Banished", "自動追放")}：<b>${session.banished}</b> · 🎲 ${tl("重抽", "Rerolls", "リロール")}：<b>${session.rerolled}</b> ${perkStr}`,
-      ].join("<br>");
+        session.lastDecision ? `${tl("最近決策", "Last", "直近")}：<b>${esc(session.lastDecision)}</b>` : "",
+      ].filter(Boolean).join("<br>");
     }
 
     renderLootLog();
@@ -2501,6 +2540,7 @@
           <label class="ro-ap-chk"><input type="checkbox" id="ro-ap-autopick" /><span></span></label>
           <label class="ro-ap-chk"><input type="checkbox" id="ro-ap-autochest" /><span></span></label>
           <label class="ro-ap-chk"><input type="checkbox" id="ro-ap-autodeity" /><span></span></label>
+          <label class="ro-ap-chk"><input type="checkbox" id="ro-ap-popuppick" /><span></span></label>
           <div class="ro-ap-sub-lbl" id="ro-ap-lbl-strat">通用保底策略：</div>
           <div class="ro-ap-grid" id="ro-ap-strat-grid"></div>
           <div class="ro-ap-sub-lbl" id="ro-ap-lbl-class">依職業腳本：</div>
@@ -2574,6 +2614,7 @@
     posGrid = document.getElementById("ro-ap-pos-grid");
 
     chkAutoPick = document.getElementById("ro-ap-autopick");
+    chkPopupPick = document.getElementById("ro-ap-popuppick");
     chkAutoChest = document.getElementById("ro-ap-autochest");
     chkAutoDeity = document.getElementById("ro-ap-autodeity");
     chkAutoBell = document.getElementById("ro-ap-autobell");
@@ -2616,6 +2657,7 @@
     chkAutoPick.onchange = () => { state.autoPick = chkAutoPick.checked; saveState(); refreshUI(); };
     chkAutoChest.onchange = () => { state.autoChest = chkAutoChest.checked; saveState(); refreshUI(); };
     chkAutoDeity.onchange = () => { state.autoDeity = chkAutoDeity.checked; saveState(); refreshUI(); };
+    chkPopupPick.onchange = () => { state.popupPick = chkPopupPick.checked; if (!state.popupPick) cancelPopupPick(); saveState(); refreshUI(); };
     chkAutoBell.onchange = () => { state.autoBell = chkAutoBell.checked; saveState(); refreshUI(); };
     chkAutoPickup.onchange = () => { state.autoPickup = chkAutoPickup.checked; saveState(); refreshUI(); };
     chkPickMeat.onchange = () => { state.pickMeat = chkPickMeat.checked; saveState(); refreshUI(); };
