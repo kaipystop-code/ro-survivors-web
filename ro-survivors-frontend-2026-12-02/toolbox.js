@@ -1762,7 +1762,7 @@
         </div>
 
         <div class="ro-tb-sec">
-          <h4><span>📜 版本更新內容</span><span id="ro-tb-news-ver" style="color:#ffe39a;">v1.21</span></h4>
+          <h4><span>📜 版本更新內容</span><span id="ro-tb-news-ver" style="color:#ffe39a;">v1.22</span></h4>
           <div class="ro-tb-grid" id="ro-tb-news-tabs" style="margin-bottom:8px;"></div>
           <div id="ro-tb-news-body" style="background:rgba(12,15,24,0.72);color:#f3efe6;border:1px solid rgba(255,255,255,0.12);border-radius:8px;padding:8px 10px;font-size:11.5px;line-height:1.55;max-height:170px;overflow-y:auto;"></div>
         </div>
@@ -1776,6 +1776,13 @@
     document.body.appendChild(modal);
 
     const TOOLBOX_CHANGELOG = [
+      {
+        ver: "v1.22",
+        date: "2026-12-09",
+        items: [
+          ["修正", "將 iOS 主畫面狀態列樣式還原為原版全螢幕模式，修正手機橫向轉回直向後點擊座標偏移的問題（更新後若曾重加捷徑，請刪除並重新加入主畫面即可恢復正常）。", "Restored the original iOS Home Screen status bar mode to fix touch coordinate offset after rotating from landscape back to portrait.", "iOSホーム画面起動時のステータスバー設定を元の全画面モードに戻し、横画面から縦画面へ戻した際のタップ座標ズレを修正しました。"],
+        ],
+      },
       {
         ver: "v1.21",
         date: "2026-12-09",
