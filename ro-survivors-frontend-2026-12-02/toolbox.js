@@ -804,8 +804,9 @@
       return;
     }
 
-    const BASE_SLOT_COST = { 1: 50, 2: 120, 3: 250 };
-    const BASE_SKILL_COST = { 1: 80, 2: 180, 3: 350 };
+    const BASE_SLOT_COST = { 1: 150, 2: 400, 3: 800 };
+    const BASE_SKILL_COST = { 1: 250, 2: 600, 3: 1200 };
+    const MAX_ENCHANT_COUNT = 10;
     const QUALITY_NAMES = [
       tl("普通", "Common", "一般"),
       tl("優良", "Uncommon", "上質"),
@@ -982,11 +983,12 @@
       if (e.target === modal) closeModal();
     };
 
+    const getCnt = (item, isSkill) => Math.max(0, Number(isSkill ? item?.enchantSkillCount : item?.enchantSlotCount) || 0);
     const calcCost = (item, isSkill) => {
       const tier = Math.max(1, Math.min(3, ctx.tierOf(item) || 1));
       const base = (isSkill ? BASE_SKILL_COST[tier] : BASE_SLOT_COST[tier]) || 100;
-      const cnt = Math.max(0, Number(item.enchantCount) || 0);
-      const mult = Math.min(3, 1 + cnt * 0.25);
+      const cnt = getCnt(item, isSkill);
+      const mult = 1 + cnt * 0.5;
       return Math.round(base * mult);
     };
 
@@ -1039,7 +1041,7 @@
           <span class="meta">
             <span>T${tier} · ${QUALITY_NAMES[q]}</span>
             ${isEq ? `<span class="ro-ench-tag">${tl("裝備中", "Equipped", "装備中")}</span>` : ""}
-            ${it.enchantCount ? `<span>${tl(`已洗 ${it.enchantCount} 次`, `Reforged ${it.enchantCount}x`, `再鋳造 ${it.enchantCount}回`)}</span>` : ""}
+            ${(getCnt(it, false) > 0 || getCnt(it, true) > 0) ? `<span>${tl(`詞 ${getCnt(it, false)}/10 · 技 ${getCnt(it, true)}/10`, `Stat ${getCnt(it, false)}/10 · Skill ${getCnt(it, true)}/10`, `OP ${getCnt(it, false)}/10 · スキル ${getCnt(it, true)}/10`)}</span>` : ""}
           </span>
         `;
         btn.onclick = () => {
@@ -1098,6 +1100,8 @@
       const rMult = ctx.refineMult(item.refine || 0);
       const skillIdx = item.affixes.findIndex((a) => a && (a.stat === "skill" || a.stat === "basic"));
       const lockedSlot = Number.isInteger(item.enchantSlot) ? item.enchantSlot : null;
+      const slotCnt = getCnt(item, false);
+      const skillCnt = getCnt(item, true);
       const slotCost = calcCost(item, false);
       const skillCost = calcCost(item, true);
 
@@ -1106,7 +1110,7 @@
           <div>
             <div style="font-size:15px;font-weight:800;color:${QUALITY_COLORS[item.quality ?? 4]}">${ctx.itemName(item)}</div>
             <div style="font-size:12px;color:#9aa8c7;margin-top:2px;">
-              Tier ${tier} · ${tl(`已重鑄 ${item.enchantCount || 0} 次（費用遞增上限 3 倍）`, `Reforged ${item.enchantCount || 0}x (cost caps at 3x)`, `再鋳造 ${item.enchantCount || 0}回（費用上限3倍）`)}
+              Tier ${tier} · ${tl(`數值已洗 ${slotCnt} / ${MAX_ENCHANT_COUNT} 次 · 技能已洗 ${skillCnt} / ${MAX_ENCHANT_COUNT} 次（每次 +50%）`, `Stat ${slotCnt}/${MAX_ENCHANT_COUNT} · Skill ${skillCnt}/${MAX_ENCHANT_COUNT} (+50%/roll)`, `OP ${slotCnt}/${MAX_ENCHANT_COUNT} · スキル ${skillCnt}/${MAX_ENCHANT_COUNT}（毎回+50%）`)}
             </div>
           </div>
         </div>
@@ -1127,23 +1131,30 @@
         const isSkill = idx === skillIdx;
         const text = core.formatAffix(aff, rMult) || `${aff.stat} +${aff.value}`;
         if (isSkill) {
-          const disabled = !!pendingChoice || kafra < skillCost;
+          const skillMaxed = skillCnt >= MAX_ENCHANT_COUNT;
+          const disabled = !!pendingChoice || skillMaxed || kafra < skillCost;
+          const skillLabel = skillMaxed
+            ? tl("已達上限 (10/10)", "Maxed (10/10)", "上限達成 (10/10)")
+            : tl(`重洗技能 (${skillCost} 點)`, `Reroll Skill (${skillCost})`, `スキル再鋳造 (${skillCost})`);
           html += `
             <div class="ro-ench-row skill">
               <div><b>[${tl("技能", "Skill", "スキル")}]</b> ${text}</div>
               <button class="ro-ench-btn" data-act="reroll" data-idx="${idx}" ${disabled ? "disabled" : ""}>
-                ${tl(`重洗技能 (${skillCost} 點)`, `Reroll Skill (${skillCost})`, `スキル再鋳造 (${skillCost})`)}
+                ${skillLabel}
               </button>
             </div>
           `;
         } else {
           const isOtherLocked = lockedSlot !== null && lockedSlot !== idx;
-          const disabled = !!pendingChoice || isOtherLocked || kafra < slotCost;
+          const slotMaxed = slotCnt >= MAX_ENCHANT_COUNT;
+          const disabled = !!pendingChoice || isOtherLocked || slotMaxed || kafra < slotCost;
           const label = isOtherLocked
             ? tl("已鎖定", "Locked", "固定中")
-            : lockedSlot === idx
-              ? tl(`重洗此格 (${slotCost} 點)`, `Reroll (${slotCost})`, `再鋳造 (${slotCost})`)
-              : tl(`選定並重洗 (${slotCost} 點)`, `Select & Reroll (${slotCost})`, `選択して再鋳造 (${slotCost})`);
+            : slotMaxed
+              ? tl("已達上限 (10/10)", "Maxed (10/10)", "上限達成 (10/10)")
+              : lockedSlot === idx
+                ? tl(`重洗此格 (${slotCost} 點)`, `Reroll (${slotCost})`, `再鋳造 (${slotCost})`)
+                : tl(`選定並重洗 (${slotCost} 點)`, `Select & Reroll (${slotCost})`, `選択して再鋳造 (${slotCost})`);
           html += `
             <div class="ro-ench-row ${isOtherLocked ? "locked" : ""}">
               <div><b>[${tl(`詞條 ${idx + 1}`, `Affix ${idx + 1}`, `効果 ${idx + 1}`)}]</b> ${lockedSlot === idx ? "🔧 " : ""}${text}</div>
@@ -1267,14 +1278,25 @@
           const cost = calcCost(item, isSkill);
           const curAcc = ctx.getAccount();
           const curItem = (curAcc.inventory || []).find((x) => x.uid === item.uid);
-          if (!curItem || (curAcc.kafra || 0) < cost) return;
+          const curKafra = Math.max(0, Math.round(curAcc.kafra || 0));
+          const curCnt = getCnt(curItem, isSkill);
+          if (!curItem || curCnt >= MAX_ENCHANT_COUNT || curKafra < cost) return;
+          if (cost > curKafra * 0.1) {
+            const msg = tl(
+              `本次重鑄需消耗 ${cost} 點卡普拉點數，已超過目前持有點數（${curKafra}）的 10%，確定要繼續嗎？`,
+              `This reforge costs ${cost} Kafra Points, which exceeds 10% of your current balance (${curKafra}). Continue?`,
+              `今回の再鋳造は ${cost} カプラポイントを消費し、所持数（${curKafra}）の10%を超えています。続行しますか？`
+            );
+            if (!confirm(msg)) return;
+          }
 
           const newAffix = isSkill
             ? core.rerollSkill(curItem.itemId, tier, ctx.char?.job, jobOnly)
             : core.rerollSlot(curItem.itemId, tier, curItem.affixes, idx);
 
           curAcc.kafra -= cost;
-          curItem.enchantCount = (curItem.enchantCount || 0) + 1;
+          if (isSkill) curItem.enchantSkillCount = curCnt + 1;
+          else curItem.enchantSlotCount = curCnt + 1;
           if (!isSkill && !Number.isInteger(curItem.enchantSlot)) {
             curItem.enchantSlot = idx;
           }
@@ -1776,6 +1798,14 @@
     document.body.appendChild(modal);
 
     const TOOLBOX_CHANGELOG = [
+      {
+        ver: "v1.24",
+        date: "2026-12-09",
+        items: [
+          ["調整", "調高附魔重鑄師基礎卡普拉點數消耗，改為每次遞增 50%（上不封頂），數值詞條與技能詞條各自獨立計算次數且上限各為 10 次。", "Increased Enchanter base Kafra Point costs with uncapped +50% scaling per roll; stat and skill affixes now track separate 10-roll caps.", "エンチャント職人の基本カプラ消費を引き上げ、毎回+50%増加（上限なし）かつOP枠・スキル枠を独立で各10回上限に変更。"],
+          ["新增", "附魔重鑄花費超過目前持有點數的 10% 時，會先跳出確認警告視窗，避免誤按消耗過多點數。", "Added a confirmation warning before reforging when the cost exceeds 10% of your current Kafra Points.", "消費ポイントが所持数の10%を超える場合、実行前に確認アラートを表示するようにしました。"],
+        ],
+      },
       {
         ver: "v1.23",
         date: "2026-12-09",

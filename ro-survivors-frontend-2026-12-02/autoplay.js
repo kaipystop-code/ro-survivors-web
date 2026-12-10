@@ -113,12 +113,16 @@
       autoBanishBasic: Boolean(s.autoBanishBasic),
       coreSingleReroll: Boolean(s.coreSingleReroll),
       rerollReserve: clampInt(s.rerollReserve, 0, 0, 5),
+      unlockAllFirst: Boolean(s.unlockAllFirst),
+      coreMaxLead: [0, 2, 3, 5].includes(Number(s.coreMaxLead)) ? Number(s.coreMaxLead) : 0,
       deitySkill: typeof s.deitySkill === "string" ? s.deitySkill : "",
       chestTargets,
       chestPriority,
       chestBanishSlots,
       chestStopRules,
       chestFocus: Boolean(s.chestFocus),
+      chestFillEmptyFirst: Boolean(s.chestFillEmptyFirst),
+      chestRefineSoftCap: [0, 3, 5, 8].includes(Number(s.chestRefineSoftCap)) ? Number(s.chestRefineSoftCap) : 0,
       chestMaxSingleReroll: clampInt(s.chestMaxSingleReroll, 2, 0, 5),
       chestMaxAllReroll: clampInt(s.chestMaxAllReroll, 1, 0, 3),
     };
@@ -142,6 +146,10 @@
         sc.skillOverRarity ||
         sc.autoBanishBasic ||
         sc.coreSingleReroll ||
+        sc.unlockAllFirst ||
+        (sc.coreMaxLead || 0) > 0 ||
+        sc.chestFillEmptyFirst ||
+        (sc.chestRefineSoftCap || 0) > 0 ||
         (sc.rerollReserve || 0) > 0 ||
         sc.deitySkill ||
         Object.keys(sc.chestTargets || {}).length > 0 ||
@@ -301,6 +309,15 @@
 
   const AUTOPLAY_CHANGELOG = [
     {
+      ver: "v2.4",
+      date: "2026-12-09",
+      items: [
+        ["修正", "修正法師火箭/冰箭/雷擊與治癒術等技能「+目標」詞條無法命中絕對優先設定的問題（不影響弓手數量詞條）。", "Fixed '+Target' aspect matching for Mage bolts, Heal, and similar skills without affecting projectile count skills.", "マジシャンのボルト系やヒール等の「+目標」OPが絶対優先に一致しない不具合を修正。"],
+        ["改善", "選牌決策日誌現在會一併顯示技能名稱與升級詞條項目（如 火箭術 目標、雷擊術 傷害+冷卻），並限定只有 ★/📌 技能才吃絕對詞條加分。", "Pick Decision Log now shows skill + upgrade aspect (e.g. Fire Bolt Targets), and must-aspect bonus only applies to ★/📌 skills.", "選択ログにスキル名＋強化OPを表示し、絶対優先ボーナスを★/📌スキルのみに限定。"],
+        ["新增", "新增防止單核灌爆選項：先開齊 ★/📌 技能、★ 領先 📌 最大等級差、寶箱優先補齊空指定槽與單槽精煉軟上限。", "Added anti-funnel options: unlock all ★/📌 skills first, max ★ level lead over 📌, fill empty chest slots first, and chest refine soft cap.", "単一集中防止オプション（全★/📌習得優先・★最大Lv差・空指定枠優先・精錬上限）を追加。"],
+      ],
+    },
+    {
       ver: "v2.3",
       date: "2026-12-09",
       items: [
@@ -432,13 +449,42 @@
     saveState();
   }
 
-  function getUpgradeAspectList(upgrade) {
-    if (!upgrade) return [];
-    const parts = Array.isArray(upgrade.parts) ? upgrade.parts : [upgrade];
-    return parts.map((p) => p?.aspect).filter(Boolean);
+  function mapUpgradeAspect(asp, game, skillId) {
+    if (!asp) return "";
+    if (asp === "count" && game && skillId) {
+      try {
+        const w = Array.isArray(game.weapons) ? game.weapons.find((x) => x && x.id === skillId) : null;
+        if (w && typeof w.countUnit === "function" && w.countUnit() === "objetivo") {
+          return "targets";
+        }
+      } catch {}
+    }
+    return asp;
   }
 
-  function scoreUpgradeAspects(upgrade, prefAspects, strategy) {
+  function getUpgradeAspectList(upgrade, game, skillId) {
+    if (!upgrade) return [];
+    const parts = Array.isArray(upgrade.parts) ? upgrade.parts : [upgrade];
+    return parts.map((p) => mapUpgradeAspect(p?.aspect, game, skillId)).filter(Boolean);
+  }
+
+  function fmtAspectShort(asp) {
+    const def = ASPECT_DEFS.find((a) => a.key === asp);
+    return def ? tl(def.zh, def.en, def.ja) : asp;
+  }
+
+  function fmtLevelCard(game, c) {
+    if (!c) return "?";
+    const nm = fmtSk(c.id);
+    if (c.id === "potion") return nm;
+    if (c.upgrade) {
+      const asps = getUpgradeAspectList(c.upgrade, game, c.id).map(fmtAspectShort);
+      return asps.length ? `${nm} ${asps.join("+")}` : nm;
+    }
+    return c.isNew ? `${nm}(${tl("新", "New", "新")})` : nm;
+  }
+
+  function scoreUpgradeAspects(upgrade, prefAspects, strategy, game, skillId) {
     if (!upgrade) return 0;
     const parts = Array.isArray(upgrade.parts) ? upgrade.parts : [upgrade];
     let score = 0;
@@ -450,7 +496,7 @@
           : { targets: 100, count: 100, cd: 95, dmg: 90, area: 85, pierce: 80, effect: 70, duration: 60, range: 50, speed: 45 };
 
     for (const part of parts) {
-      const asp = part?.aspect;
+      const asp = mapUpgradeAspect(part?.aspect, game, skillId);
       if (!asp) continue;
       if (prefAspects.includes(asp)) score += 280;
       score += stratWeights[asp] || 30;
@@ -490,7 +536,7 @@
     const curSlots = Array.isArray(game?.slots) ? game.slots : [];
     const slotsFull = curSlots.length >= Math.min(maxSkills, 4);
     const dActions = [];
-    const initNames = choices.map((c) => fmtSk(c?.id));
+    const initNames = choices.map((c) => fmtLevelCard(game, c));
 
     // 1. Banish ONLY starts after skill slots are full (4 slots full)
     if (slotsFull && typeof game?.banishCard === "function" && (game?.perksLeft?.banish || 0) > 0) {
@@ -523,7 +569,7 @@
           break;
         }
         session.banished++;
-        dActions.push(`🚫${tl("放逐", "Ban", "追放")} ${fmtSk(victim.id)}→${rep ? fmtSk(rep.id) : tl("空", "none", "なし")}`);
+        dActions.push(`🚫${tl("放逐", "Ban", "追放")} ${fmtLevelCard(game, victim)}→${rep ? fmtLevelCard(game, rep) : tl("空", "none", "なし")}`);
         if (rep) {
           choices[targetIdx] = rep;
         } else {
@@ -558,7 +604,7 @@
         }
         if (Array.isArray(nextHand) && nextHand.length > 0) {
           session.rerolled++;
-          dActions.push(`🎲${tl("全抽", "DeckReroll", "全リロ")}→[${nextHand.map((x) => fmtSk(x?.id)).join("/")}]`);
+          dActions.push(`🎲${tl("全抽", "DeckReroll", "全リロ")}→[${nextHand.map((x) => fmtLevelCard(game, x)).join("/")}]`);
           choices.splice(0, choices.length, ...nextHand);
         } else {
           break;
@@ -568,7 +614,7 @@
 
     // 3. Core/designated skill single reroll when missing mustAspects
     const mustSet = new Set(script.mustAspects);
-    const hitsMust = (c) => mustSet.size > 0 && getUpgradeAspectList(c?.upgrade).some((a) => mustSet.has(a));
+    const hitsMust = (c) => mustSet.size > 0 && getUpgradeAspectList(c?.upgrade, game, c?.id).some((a) => mustSet.has(a));
     if (
       script.coreSingleReroll &&
       mustSet.size > 0 &&
@@ -605,8 +651,17 @@
         }
         if (!rep) break;
         session.rerolled++;
-        dActions.push(`🎯${tl("單抽", "1x", "単")} ${fmtSk(choices[bestCoreIdx]?.id)}→${fmtSk(rep.id)}`);
+        dActions.push(`🎯${tl("單抽", "1x", "単")} ${fmtLevelCard(game, choices[bestCoreIdx])}→${fmtLevelCard(game, rep)}`);
         choices[bestCoreIdx] = rep;
+      }
+    }
+
+    let minPinLv = Infinity;
+    if (script.coreMaxLead > 0 && typeof game?.skillLevel === "function") {
+      for (const sid of script.selected) {
+        if (curSlots.includes(sid)) {
+          minPinLv = Math.min(minPinLv, Number(game.skillLevel(sid)) || 0);
+        }
       }
     }
 
@@ -624,7 +679,7 @@
       const selIdx = script.selected.indexOf(c.id);
       const isAvoid = avoidSet.has(c.id) || (hasAvoidBasic && isBasicSkillId(game, c.id));
       const isDes = priIdx >= 0 || selIdx >= 0;
-      const isMust = hitsMust(c);
+      const isMust = isDes && hitsMust(c);
       const rarity = Number(c.rarity) || 0;
 
       if (isAvoid) {
@@ -658,7 +713,7 @@
           sc += rarity * 95;
           const kind = bridge?.skillKind?.(c.id) || (c.upgrade ? "weapon" : "passive");
           if (c.upgrade) {
-            sc += scoreUpgradeAspects(c.upgrade, script.aspects, strat);
+            sc += scoreUpgradeAspects(c.upgrade, script.aspects, strat, game, c.id);
           } else if (c.isNew) {
             if (kind === "weapon") sc += strat === "dps" ? 130 : strat === "survive" ? 75 : 100;
             else sc += strat === "survive" ? 120 : 60;
@@ -674,6 +729,16 @@
         }
       }
 
+      if (script.unlockAllFirst && c.isNew && isDes) {
+        sc += 18000;
+      }
+      if (script.coreMaxLead > 0 && priIdx >= 0 && !isMust && minPinLv < Infinity && typeof game?.skillLevel === "function") {
+        const priLv = Number(game.skillLevel(c.id)) || 0;
+        if (priLv - minPinLv >= script.coreMaxLead) {
+          sc -= 14000;
+        }
+      }
+
       sc += Math.min(30, (Number(c.rank) || 0) * 2);
 
       if (sc > bestScore) {
@@ -683,7 +748,7 @@
     }
 
     if (best) {
-      const nm = fmtSk(best.id);
+      const nm = fmtLevelCard(game, best);
       session.lastDecision = `${tl("升級選", "Lvl", "Lv")}: ${nm}`;
       pushDecisionLog({
         kind: "lvl",
@@ -908,6 +973,7 @@
     }
 
     // Score final chest choices: 1-5 slot priority + target/refine + skip if threshold met & cannot banish
+    const hasEmptyTarget = Object.entries(script.chestTargets || {}).some(([slId, tgt]) => tgt && !equippedSlots?.get?.(slId));
     let best = choices[0];
     let bestScore = -Infinity;
     for (const c of choices) {
@@ -921,7 +987,13 @@
       if (game?.focusedItems?.has?.(c.item)) sc += 50000;
       sc += (6 - Math.max(1, Math.min(5, pri))) * 4000; // 1 = +20000 ... 5 = +4000; all-1 ties fall through to quality
       if (!skipBan && isTargetMatch(c)) sc += 25000;
-      if (!skipBan && isEquippedMatch(c)) sc += 12000 + Math.min(500, (Number(c.refine) || 0) * 60);
+      if (!skipBan && isEquippedMatch(c)) {
+        const refineBonus = (script.chestFillEmptyFirst && hasEmptyTarget) ? 4000 : 12000;
+        sc += refineBonus + Math.min(500, (Number(c.refine) || 0) * 60);
+        if (script.chestRefineSoftCap > 0 && (Number(c.refine) || 0) >= script.chestRefineSoftCap) {
+          sc -= 16000;
+        }
+      }
       if (tgt && !eq && c.item !== tgt) sc -= 50000; // Do not lock targeted empty slot with wrong item
       if (!tgt && !eq) sc += 600; // Safe untargeted empty slot fallback
       sc += (Number(c.quality) || 0) * 220;
@@ -1829,6 +1901,27 @@
         tl("指定／重點技未命中絕對詞條時自動單抽洗詞條", "Single-reroll designated skills missing must-aspects", "必須OP外なら指定技を単発リロール"),
         (v) => updateScript((n) => { n.coreSingleReroll = v; }, false)
       );
+      addChk(
+        script.unlockAllFirst,
+        tl("先開齊所有 ★/📌 技能再集中升級（防單核灌爆）", "Unlock all ★/📌 skills before upgrading", "★/📌スキルを全て習得してから強化"),
+        (v) => updateScript((n) => { n.unlockAllFirst = v; }, false)
+      );
+
+      const leadRow = document.createElement("div");
+      leadRow.className = "ro-ap-adv-row";
+      leadRow.innerHTML = `<span>${tl("★ 核心領先 📌 最大等級差：", "Max ★ lead over 📌:", "★と📌の最大レベル差：")}</span>`;
+      const leadBtns = document.createElement("div");
+      leadBtns.className = "ro-ap-grid";
+      for (const n of [0, 2, 3, 5]) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = `ro-ap-btn${script.coreMaxLead === n ? " active" : ""}`;
+        b.textContent = n === 0 ? tl("關閉", "Off", "無効") : `${n}${tl("級", "Lv", "Lv")}`;
+        b.onclick = () => updateScript((nx) => { nx.coreMaxLead = n; });
+        leadBtns.appendChild(b);
+      }
+      leadRow.appendChild(leadBtns);
+      box.appendChild(leadRow);
 
       // Reserve reroll_card count
       const resRow = document.createElement("div");
@@ -2026,6 +2119,27 @@
           tl("命中指定寶箱道具時自動鎖定 (Focus)", "Auto-Focus targeted chest item on hit", "指定宝箱アイテム獲得時に自動Focus"),
           (v) => updateScript((n) => { n.chestFocus = v; }, false)
         );
+        addChk(
+          script.chestFillEmptyFirst,
+          tl("仍有空指定槽位時優先補齊（降低已裝備精煉權重）", "Prioritize empty targeted slots over refining", "未取得の指定枠を精錬より優先"),
+          (v) => updateScript((n) => { n.chestFillEmptyFirst = v; }, false)
+        );
+
+        const capRow = document.createElement("div");
+        capRow.className = "ro-ap-adv-row";
+        capRow.innerHTML = `<span>${tl("寶箱單槽精煉軟上限：", "Chest refine soft cap:", "宝箱精錬ソフト上限：")}</span>`;
+        const capBtns = document.createElement("div");
+        capBtns.className = "ro-ap-grid";
+        for (const n of [0, 3, 5, 8]) {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = `ro-ap-btn${script.chestRefineSoftCap === n ? " active" : ""}`;
+          b.textContent = n === 0 ? tl("關閉", "Off", "無効") : `+${n}`;
+          b.onclick = () => updateScript((nx) => { nx.chestRefineSoftCap = n; });
+          capBtns.appendChild(b);
+        }
+        capRow.appendChild(capBtns);
+        box.appendChild(capRow);
 
         const chSRow = document.createElement("div");
         chSRow.className = "ro-ap-adv-row";
@@ -2136,7 +2250,7 @@
     if (fabLabel) {
       fabLabel.textContent = state.fabIconOnly ? "🔁" : tl("🔁 自動重開", "🔁 Auto-Loop", "🔁 自動周回");
     }
-    setText("ro-ap-title", tl("🔁 自動掛機 v2.3（獨立模組）", "🔁 Auto-Loop v2.3", "🔁 自動周回 v2.3（独立）"));
+    setText("ro-ap-title", tl("🔁 自動掛機 v2.4（獨立模組）", "🔁 Auto-Loop v2.4", "🔁 自動周回 v2.4（独立）"));
     renderNewsBox();
     setText("ro-ap-sec-loop", tl("循環重開與停損規則", "Loop & Stop-Loss Rules", "自動再出撃・停止ルール"));
     setText("ro-ap-sec-move", tl("精簡撿物與月夜貓躲鐘", "Pickup & Moonlight Bell", "回収・月夜猫安全圏"));
@@ -2644,7 +2758,7 @@
     modalEl.innerHTML = `
       <div id="ro-ap-panel">
         <div class="ro-ap-head">
-          <div class="ro-ap-title" id="ro-ap-title">🔁 自動掛機 v2.3（獨立模組）</div>
+          <div class="ro-ap-title" id="ro-ap-title">🔁 自動掛機 v2.4（獨立模組）</div>
           <button type="button" class="ro-ap-close" id="ro-ap-close">✕</button>
         </div>
 
