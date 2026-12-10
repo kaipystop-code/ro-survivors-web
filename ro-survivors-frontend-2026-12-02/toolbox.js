@@ -1753,6 +1753,18 @@
         </div>
 
         <div class="ro-tb-sec">
+          <h4><span id="ro-tb-sec-sell">🧹 一鍵清理／販賣低階裝備</span></h4>
+          <div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:8px;font-size:12px;">
+            <label style="display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" id="ro-tb-sell-q0" checked /><span id="ro-tb-sell-q0-lbl">普通 (0)</span></label>
+            <label style="display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" id="ro-tb-sell-q1" checked /><span id="ro-tb-sell-q1-lbl" style="color:#8fd98f;">優良 (1)</span></label>
+            <label style="display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" id="ro-tb-sell-q2" checked /><span id="ro-tb-sell-q2-lbl" style="color:#7ab8ff;">稀有 (2)</span></label>
+            <label style="display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" id="ro-tb-sell-q3" /><span id="ro-tb-sell-q3-lbl" style="color:#d49cff;">史詩 (3)</span></label>
+          </div>
+          <button type="button" class="ro-tb-btn warn" id="ro-tb-sell-btn" style="width:100%;">💰 計算並一鍵販賣</button>
+          <div class="ro-tb-msg" id="ro-tb-sell-msg"></div>
+        </div>
+
+        <div class="ro-tb-sec">
           <h4><span>💾 存檔下載與上傳</span></h4>
           <div class="ro-tb-grid">
             <button type="button" class="ro-tb-btn primary" id="ro-tb-dl">下載存檔 (.json)</button>
@@ -1798,6 +1810,13 @@
     document.body.appendChild(modal);
 
     const TOOLBOX_CHANGELOG = [
+      {
+        ver: "v1.25",
+        date: "2026-12-09",
+        items: [
+          ["新增", "新增「🧹 一鍵清理／販賣低階裝備」功能（支援普通／優良／稀有／史詩 4 種品質勾選），不載入裝備列表畫面直接計算賣價與販賣，解決裝備過多打開商人介面嚴重卡頓的問題，並自動排除穿戴中、上鎖、初始與鑲嵌寶石裝備且退回已插卡片。", "Added Batch Sell Low-Tier Gear (Common/Uncommon/Rare/Epic checkboxes) without rendering heavy shop DOM lists, safely skipping equipped, locked, starter, and jeweled gear while returning socketed cards.", "「低レア装備一括売却」（一般/高級/レア/エピック選択可）を追加。重い商店リストを描画せず即座に計算・売却し、装備中・保護・初期・宝石装着装備を除外してカードも返却します。"],
+        ],
+      },
       {
         ver: "v1.24",
         date: "2026-12-09",
@@ -2816,6 +2835,12 @@
       }
 
       document.getElementById("ro-tb-clear-new").textContent = tl("✨ 一鍵清除所有裝備「新」標籤", "✨ Clear All 'New' Gear Tags", "✨ 装備の「新」マークを一括消去");
+      document.getElementById("ro-tb-sec-sell").textContent = tl("🧹 一鍵清理／販賣低階裝備", "🧹 Batch Sell Low-Tier Gear", "🧹 低レア装備一括売却");
+      document.getElementById("ro-tb-sell-q0-lbl").textContent = tl("普通", "Common", "一般");
+      document.getElementById("ro-tb-sell-q1-lbl").textContent = tl("優良", "Uncommon", "高級");
+      document.getElementById("ro-tb-sell-q2-lbl").textContent = tl("稀有", "Rare", "レア");
+      document.getElementById("ro-tb-sell-q3-lbl").textContent = tl("史詩", "Epic", "エピック");
+      document.getElementById("ro-tb-sell-btn").textContent = tl("💰 計算並一鍵販賣", "💰 Calculate & Batch Sell", "💰 計算して一括売却");
       document.getElementById("ro-tb-dl").textContent = tl("下載存檔 (.json)", "Download (.json)", "保存 (.json)");
       document.getElementById("ro-tb-ul-btn").textContent = tl("上傳存檔 (.json)", "Upload (.json)", "読込 (.json)");
       document.getElementById("ro-tb-copy").textContent = tl("複製存檔碼", "Copy Code", "コードコピー");
@@ -2856,6 +2881,81 @@
         if (verEl && !verEl.textContent) verEl.textContent = TOOLBOX_CHANGELOG[0].ver;
       }
     }
+
+    document.getElementById("ro-tb-sell-btn").onclick = () => {
+      const msgEl = document.getElementById("ro-tb-sell-msg");
+      const showSellMsg = (txt, isErr = false) => {
+        if (!msgEl) return;
+        msgEl.textContent = txt;
+        msgEl.className = "ro-tb-msg" + (isErr ? " err" : "");
+      };
+      const shop = window.__roShopBridge;
+      if (!shop || typeof shop.getAccount !== "function") {
+        showSellMsg(tl("請先進入遊戲大廳後再使用一鍵販賣。", "Enter the game lobby first to use Batch Sell.", "ゲームロビーに入ってから一括売却を使用してください。"), true);
+        return;
+      }
+      const qChecks = [
+        [0, document.getElementById("ro-tb-sell-q0")?.checked, tl("普通", "Common", "一般")],
+        [1, document.getElementById("ro-tb-sell-q1")?.checked, tl("優良", "Uncommon", "高級")],
+        [2, document.getElementById("ro-tb-sell-q2")?.checked, tl("稀有", "Rare", "レア")],
+        [3, document.getElementById("ro-tb-sell-q3")?.checked, tl("史詩", "Epic", "エピック")],
+      ];
+      const allowedQ = new Set(qChecks.filter((x) => x[1]).map((x) => x[0]));
+      if (allowedQ.size === 0) {
+        showSellMsg(tl("請至少勾選一種裝備品質。", "Select at least one gear quality.", "少なくとも1つの品質を選択してください。"), true);
+        return;
+      }
+      const acc = shop.getAccount();
+      const equipped = shop.getEquippedUids();
+      const inv = Array.isArray(acc?.inventory) ? acc.inventory : [];
+      const toSell = inv.filter((it) => {
+        if (!it || !allowedQ.has(it.quality ?? 0)) return false;
+        if (equipped.has(it.uid)) return false;
+        if (it.safe) return false;
+        if (shop.isStarter(it)) return false;
+        if (Array.isArray(it.jewels) && it.jewels.some(Boolean)) return false;
+        return true;
+      });
+      if (!toSell.length) {
+        showSellMsg(tl("沒有符合條件的可販賣裝備。", "No eligible gear found to sell.", "売却可能な対象装備はありません。"));
+        return;
+      }
+      let totalGain = 0;
+      for (const it of toSell) {
+        totalGain += Math.max(0, Number(shop.getSellPrice(it)) || 0);
+      }
+      const qNames = qChecks.filter((x) => x[1]).map((x) => x[2]).join("/");
+      const confirmTxt = tl(
+        `確定要賣出 ${toSell.length} 件裝備（${qNames}），共獲得 ${totalGain.toLocaleString()} 卡普拉點數嗎？\n（已鑲嵌卡片將退回卡冊，不會賣出任何卡片）`,
+        `Sell ${toSell.length} gear items (${qNames}) for ${totalGain.toLocaleString()} Kafra Points?\n(Socketed cards will be returned to your album; no cards are sold.)`,
+        `${toSell.length}個の装備（${qNames}）を合計 ${totalGain.toLocaleString()} カプラポイントで売却しますか？\n（装着中のカードはカード帖へ返却され、カードは売却されません）`
+      );
+      if (!confirm(confirmTxt)) return;
+
+      const sellUids = new Set(toSell.map((it) => it.uid));
+      let returnedCards = 0;
+      if (!acc.cards || typeof acc.cards !== "object") acc.cards = {};
+      for (const it of toSell) {
+        if (Array.isArray(it.cards)) {
+          for (const cid of it.cards) {
+            if (cid) {
+              acc.cards[cid] = (acc.cards[cid] || 0) + 1;
+              returnedCards++;
+            }
+          }
+        }
+      }
+      acc.inventory = inv.filter((it) => !sellUids.has(it.uid));
+      acc.kafra = Math.max(0, Math.round((acc.kafra || 0) + totalGain));
+      shop.saveAccount(acc);
+      showSellMsg(
+        tl(
+          `✅ 已賣出 ${toSell.length} 件裝備，獲得 ${totalGain.toLocaleString()} 卡普拉點數${returnedCards ? `（退回 ${returnedCards} 張卡片）` : ""}！`,
+          `✅ Sold ${toSell.length} items for ${totalGain.toLocaleString()} Kafra Points${returnedCards ? ` (${returnedCards} cards returned)` : ""}!`,
+          `✅ ${toSell.length}個売却し、${totalGain.toLocaleString()} カプラポイント獲得${returnedCards ? `（カード${returnedCards}枚返却）` : ""}！`
+        )
+      );
+    };
 
     document.getElementById("ro-tb-clear-new").onclick = () => {
       try {
