@@ -1526,6 +1526,28 @@
         font-size: 15px;
         cursor: pointer;
       }
+      .ro-tb-tabs {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 6px;
+        margin-bottom: 10px;
+      }
+      .ro-tb-tab {
+        padding: 7px 4px;
+        border-radius: 8px;
+        border: 1px solid rgba(164, 194, 255, 0.25);
+        background: rgba(255, 255, 255, 0.06);
+        color: #cfe0ff;
+        font-size: 12px;
+        font-weight: 700;
+        cursor: pointer;
+        text-align: center;
+      }
+      .ro-tb-tab.active {
+        background: rgba(88, 146, 255, 0.32);
+        border-color: rgba(132, 185, 255, 0.85);
+        color: #fff;
+      }
       .ro-tb-sec {
         background: rgba(255, 255, 255, 0.05);
         border: 1px solid rgba(255, 255, 255, 0.08);
@@ -1655,17 +1677,24 @@
     modal.innerHTML = `
       <div id="ro-tb-panel">
         <div class="ro-tb-head">
-          <div class="ro-tb-title">⚙️ 單機外掛工具箱</div>
+          <div class="ro-tb-title">⚙️ 單機外掛工具箱 v1.26</div>
           <button class="ro-tb-close" id="ro-tb-close" type="button">✕</button>
         </div>
 
-        <div class="ro-tb-sec">
+        <div class="ro-tb-tabs" id="ro-tb-tabs">
+          <button type="button" class="ro-tb-tab active" data-tab="battle">⚡ 戰鬥</button>
+          <button type="button" class="ro-tb-tab" data-tab="display">📱 顯示</button>
+          <button type="button" class="ro-tb-tab" data-tab="clean">🧹 整理</button>
+          <button type="button" class="ro-tb-tab" data-tab="save">💾 存檔</button>
+        </div>
+
+        <div class="ro-tb-sec" data-tab="battle">
           <h4><span>⚡ 戰鬥倍速（全地圖即時切換）</span><span id="ro-tb-speed-cur">原版</span></h4>
           <div class="ro-tb-grid" id="ro-tb-speed-grid"></div>
           <div class="ro-tb-note">選擇「原版」即恢復遊戲預設；選擇 x1～x5 後，所有地圖（含 Tier 3／無盡之塔）於戰鬥中皆即時生效。</div>
         </div>
 
-        <div class="ro-tb-sec">
+        <div class="ro-tb-sec" data-tab="battle">
           <h4><span>🎁 掉落率設定</span><span id="ro-tb-drop-cur">原版</span></h4>
           <div class="ro-tb-stats">
             <div>原版目前掉率：<b id="ro-tb-orig-drop">×1.00 (100%)</b></div>
@@ -1682,7 +1711,7 @@
           <div class="ro-tb-grid" id="ro-tb-boss-drop-grid" style="margin-top:4px;"></div>
         </div>
 
-        <div class="ro-tb-sec">
+        <div class="ro-tb-sec" data-tab="battle">
           <h4><span>🌐 線上版機制還原（單機差異補正）</span><span id="ro-tb-online-cnt">0/5</span></h4>
           <label class="ro-tb-chk">
             <input type="checkbox" id="ro-tb-skip-reveal" />
@@ -1718,7 +1747,7 @@
           </label>
         </div>
 
-        <div class="ro-tb-sec">
+        <div class="ro-tb-sec" data-tab="display">
           <h4><span>📱 介面與即時屬性顯示</span></h4>
           <div class="ro-tb-row">
             <span>按鈕位置：</span>
@@ -1749,22 +1778,31 @@
             <input type="checkbox" id="ro-tb-attack-ring" />
             <span><b>顯示普攻距離圈</b>（金黃圈：普攻距離 × 近戰範圍）</span>
           </label>
-          <button type="button" class="ro-tb-btn primary" id="ro-tb-clear-new" style="width:100%;margin-top:4px;">✨ 一鍵清除所有裝備「新」標籤</button>
         </div>
 
-        <div class="ro-tb-sec">
-          <h4><span id="ro-tb-sec-sell">🧹 一鍵清理／販賣低階裝備</span></h4>
-          <div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:8px;font-size:12px;">
+        <div class="ro-tb-sec" data-tab="clean">
+          <h4><span id="ro-tb-sec-sell">🧹 一鍵賣裝（不渲染清單 DOM，避免 LAG）</span></h4>
+          <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:6px 10px;margin-bottom:8px;font-size:12px;">
             <label style="display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" id="ro-tb-sell-q0" checked /><span id="ro-tb-sell-q0-lbl">普通 (0)</span></label>
             <label style="display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" id="ro-tb-sell-q1" checked /><span id="ro-tb-sell-q1-lbl" style="color:#8fd98f;">優良 (1)</span></label>
             <label style="display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" id="ro-tb-sell-q2" checked /><span id="ro-tb-sell-q2-lbl" style="color:#7ab8ff;">稀有 (2)</span></label>
-            <label style="display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" id="ro-tb-sell-q3" /><span id="ro-tb-sell-q3-lbl" style="color:#d49cff;">史詩 (3)</span></label>
+            <label style="display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" id="ro-tb-sell-q3" checked /><span id="ro-tb-sell-q3-lbl" style="color:#d49cff;">史詩 (3)</span></label>
+            <label style="display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" id="ro-tb-sell-l1" /><span id="ro-tb-sell-l1-lbl" style="color:#ffcf6e;">傳說 T1</span></label>
+            <label style="display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" id="ro-tb-sell-l2" /><span id="ro-tb-sell-l2-lbl" style="color:#ffcf6e;">傳說 T2</span></label>
+            <label style="display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" id="ro-tb-sell-l3" /><span id="ro-tb-sell-l3-lbl" style="color:#ffcf6e;">傳說 T3</span></label>
+            <label style="display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" id="ro-tb-sell-r3" /><span id="ro-tb-sell-r3-lbl" style="color:#ff8a75;">神器 T3</span></label>
           </div>
-          <button type="button" class="ro-tb-btn warn" id="ro-tb-sell-btn" style="width:100%;">💰 計算並一鍵販賣</button>
+          <div class="ro-tb-note" id="ro-tb-sell-note" style="margin:0 0 8px 0;">🛡️ 自動保護：穿戴中／上鎖／初始／有插卡片／有插寶石一律不賣</div>
+          <button type="button" class="ro-tb-btn warn" id="ro-tb-sell-btn" style="width:100%;">💰 計算並一鍵賣裝</button>
           <div class="ro-tb-msg" id="ro-tb-sell-msg"></div>
         </div>
 
-        <div class="ro-tb-sec">
+        <div class="ro-tb-sec" data-tab="clean">
+          <h4><span id="ro-tb-sec-clearnew">✨ 裝備標籤清理</span></h4>
+          <button type="button" class="ro-tb-btn primary" id="ro-tb-clear-new" style="width:100%;">✨ 一鍵清除所有裝備「新」標籤</button>
+        </div>
+
+        <div class="ro-tb-sec" data-tab="save">
           <h4><span>💾 存檔下載與上傳</span></h4>
           <div class="ro-tb-grid">
             <button type="button" class="ro-tb-btn primary" id="ro-tb-dl">下載存檔 (.json)</button>
@@ -1777,7 +1815,7 @@
           <div class="ro-tb-msg" id="ro-tb-msg"></div>
         </div>
 
-        <div class="ro-tb-sec">
+        <div class="ro-tb-sec" data-tab="save">
           <h4><span>☁️ GitHub 雲端存檔（私密 Gist）</span><span id="ro-tb-cloud-badge" style="color:#9eb5e8;">未綁定</span></h4>
           <div style="display:flex;gap:6px;margin-bottom:8px;">
             <input type="password" id="ro-tb-cloud-token" placeholder="貼上 GitHub Token（只需勾選 gist 權限）" style="flex:1;min-width:0;padding:6px 8px;border-radius:7px;border:1px solid rgba(255,255,255,0.18);background:rgba(0,0,0,0.35);color:#f3efe6;font-size:11.5px;" />
@@ -1795,13 +1833,13 @@
           <div class="ro-tb-msg" id="ro-tb-cloud-msg" style="color:#cfe0ff;"></div>
         </div>
 
-        <div class="ro-tb-sec">
+        <div class="ro-tb-sec" data-tab="save">
           <h4><span>📜 版本更新內容</span><span id="ro-tb-news-ver" style="color:#ffe39a;">v1.23</span></h4>
           <div class="ro-tb-grid" id="ro-tb-news-tabs" style="margin-bottom:8px;"></div>
           <div id="ro-tb-news-body" style="background:rgba(12,15,24,0.72);color:#f3efe6;border:1px solid rgba(255,255,255,0.12);border-radius:8px;padding:8px 10px;font-size:11.5px;line-height:1.55;max-height:170px;overflow-y:auto;"></div>
         </div>
 
-        <div class="ro-tb-row" style="margin-bottom:0;">
+        <div class="ro-tb-row" data-tab="save" style="margin-bottom:0;">
           <button type="button" class="ro-tb-btn warn" id="ro-tb-reset">全部重設為原版設定</button>
           <button type="button" class="ro-tb-btn active" id="ro-tb-close-bottom">關閉工具箱</button>
         </div>
@@ -1810,6 +1848,14 @@
     document.body.appendChild(modal);
 
     const TOOLBOX_CHANGELOG = [
+      {
+        ver: "v1.26",
+        date: "2026-12-10",
+        items: [
+          ["改善", "工具箱改為「戰鬥／顯示／整理／存檔」4 分頁排版，大幅縮短視窗長度，手機單手更好操作。", "Reorganized Toolbox into 4 compact tabs (Battle / Display / Clean / Save) for easier mobile navigation.", "ツール箱を「戦闘・表示・整理・保存」の4タブ構成に整理し、画面をコンパクトにしました。"],
+          ["強化", "一鍵賣裝擴充為 8 種品質／階級勾選（普通／優良／稀有／史詩／傳說T1～T3／神器T3），有插卡片、插寶石、穿戴中、上鎖與初始裝備一律強制跳過保護。", "Expanded Batch Sell to 8 quality/tier options (Common–Epic + Legendary T1–T3 + Relic T3) with strict protection for carded, jeweled, equipped, locked, and starter gear.", "一括売却を8種類の品質・Tier選択に拡張し、カード/宝石装着品・装備中・ロック・初期装備を完全保護するようにしました。"],
+        ],
+      },
       {
         ver: "v1.25",
         date: "2026-12-09",
@@ -2835,12 +2881,27 @@
       }
 
       document.getElementById("ro-tb-clear-new").textContent = tl("✨ 一鍵清除所有裝備「新」標籤", "✨ Clear All 'New' Gear Tags", "✨ 装備の「新」マークを一括消去");
-      document.getElementById("ro-tb-sec-sell").textContent = tl("🧹 一鍵清理／販賣低階裝備", "🧹 Batch Sell Low-Tier Gear", "🧹 低レア装備一括売却");
-      document.getElementById("ro-tb-sell-q0-lbl").textContent = tl("普通", "Common", "一般");
-      document.getElementById("ro-tb-sell-q1-lbl").textContent = tl("優良", "Uncommon", "高級");
-      document.getElementById("ro-tb-sell-q2-lbl").textContent = tl("稀有", "Rare", "レア");
-      document.getElementById("ro-tb-sell-q3-lbl").textContent = tl("史詩", "Epic", "エピック");
-      document.getElementById("ro-tb-sell-btn").textContent = tl("💰 計算並一鍵販賣", "💰 Calculate & Batch Sell", "💰 計算して一括売却");
+      const tabNames = {
+        battle: tl("⚡ 戰鬥", "⚡ Battle", "⚡ 戦闘"),
+        display: tl("📱 顯示", "📱 Display", "📱 表示"),
+        clean: tl("🧹 整理", "🧹 Clean", "🧹 整理"),
+        save: tl("💾 存檔", "💾 Save", "💾 保存"),
+      };
+      modal.querySelectorAll("#ro-tb-tabs .ro-tb-tab").forEach((tb) => {
+        if (tabNames[tb.dataset.tab]) tb.textContent = tabNames[tb.dataset.tab];
+      });
+      document.getElementById("ro-tb-sec-sell").textContent = tl("🧹 一鍵賣裝（不渲染清單，避免 LAG）", "🧹 Batch Sell Gear (No DOM Lag)", "🧹 一括売却（軽量処理）");
+      document.getElementById("ro-tb-sec-clearnew").textContent = tl("✨ 裝備標籤清理", "✨ Gear Tag Cleanup", "✨ タグ整理");
+      document.getElementById("ro-tb-sell-q0-lbl").textContent = tl("普通 (0)", "Common (0)", "一般 (0)");
+      document.getElementById("ro-tb-sell-q1-lbl").textContent = tl("優良 (1)", "Uncommon (1)", "高級 (1)");
+      document.getElementById("ro-tb-sell-q2-lbl").textContent = tl("稀有 (2)", "Rare (2)", "レア (2)");
+      document.getElementById("ro-tb-sell-q3-lbl").textContent = tl("史詩 (3)", "Epic (3)", "エピック (3)");
+      document.getElementById("ro-tb-sell-l1-lbl").textContent = tl("傳說 T1", "Legendary T1", "伝説 T1");
+      document.getElementById("ro-tb-sell-l2-lbl").textContent = tl("傳說 T2", "Legendary T2", "伝説 T2");
+      document.getElementById("ro-tb-sell-l3-lbl").textContent = tl("傳說 T3", "Legendary T3", "伝説 T3");
+      document.getElementById("ro-tb-sell-r3-lbl").textContent = tl("神器 T3", "Relic T3", "神器 T3");
+      document.getElementById("ro-tb-sell-note").textContent = tl("🛡️ 自動保護：穿戴中／上鎖／初始／有插卡片／有插寶石一律不賣", "🛡️ Protected: equipped, locked, starter, carded, or jeweled gear is skipped", "🛡️ 保護：装備中・ロック・初期・カード/宝石装着品は売却しません");
+      document.getElementById("ro-tb-sell-btn").textContent = tl("💰 計算並一鍵賣裝", "💰 Calculate & Batch Sell", "💰 計算して一括売却");
       document.getElementById("ro-tb-dl").textContent = tl("下載存檔 (.json)", "Download (.json)", "保存 (.json)");
       document.getElementById("ro-tb-ul-btn").textContent = tl("上傳存檔 (.json)", "Upload (.json)", "読込 (.json)");
       document.getElementById("ro-tb-copy").textContent = tl("複製存檔碼", "Copy Code", "コードコピー");
@@ -2882,6 +2943,20 @@
       }
     }
 
+    let activeTbTab = "battle";
+    const applyTbTab = () => {
+      modal.querySelectorAll("#ro-tb-tabs .ro-tb-tab").forEach((b) => {
+        b.classList.toggle("active", b.dataset.tab === activeTbTab);
+      });
+      modal.querySelectorAll("[data-tab].ro-tb-sec, [data-tab].ro-tb-row").forEach((el) => {
+        el.style.display = el.dataset.tab === activeTbTab ? "" : "none";
+      });
+    };
+    modal.querySelectorAll("#ro-tb-tabs .ro-tb-tab").forEach((b) => {
+      b.onclick = () => { activeTbTab = b.dataset.tab; applyTbTab(); };
+    });
+    applyTbTab();
+
     document.getElementById("ro-tb-sell-btn").onclick = () => {
       const msgEl = document.getElementById("ro-tb-sell-msg");
       const showSellMsg = (txt, isErr = false) => {
@@ -2894,65 +2969,81 @@
         showSellMsg(tl("請先進入遊戲大廳後再使用一鍵販賣。", "Enter the game lobby first to use Batch Sell.", "ゲームロビーに入ってから一括売却を使用してください。"), true);
         return;
       }
-      const qChecks = [
-        [0, document.getElementById("ro-tb-sell-q0")?.checked, tl("普通", "Common", "一般")],
-        [1, document.getElementById("ro-tb-sell-q1")?.checked, tl("優良", "Uncommon", "高級")],
-        [2, document.getElementById("ro-tb-sell-q2")?.checked, tl("稀有", "Rare", "レア")],
-        [3, document.getElementById("ro-tb-sell-q3")?.checked, tl("史詩", "Epic", "エピック")],
-      ];
-      const allowedQ = new Set(qChecks.filter((x) => x[1]).map((x) => x[0]));
-      if (allowedQ.size === 0) {
-        showSellMsg(tl("請至少勾選一種裝備品質。", "Select at least one gear quality.", "少なくとも1つの品質を選択してください。"), true);
+      const chkQ0 = document.getElementById("ro-tb-sell-q0")?.checked;
+      const chkQ1 = document.getElementById("ro-tb-sell-q1")?.checked;
+      const chkQ2 = document.getElementById("ro-tb-sell-q2")?.checked;
+      const chkQ3 = document.getElementById("ro-tb-sell-q3")?.checked;
+      const chkL1 = document.getElementById("ro-tb-sell-l1")?.checked;
+      const chkL2 = document.getElementById("ro-tb-sell-l2")?.checked;
+      const chkL3 = document.getElementById("ro-tb-sell-l3")?.checked;
+      const chkR3 = document.getElementById("ro-tb-sell-r3")?.checked;
+      if (!chkQ0 && !chkQ1 && !chkQ2 && !chkQ3 && !chkL1 && !chkL2 && !chkL3 && !chkR3) {
+        showSellMsg(tl("請至少勾選一種裝備品質／階級。", "Select at least one gear quality/tier.", "少なくとも1つの品質・Tierを選択してください。"), true);
         return;
       }
       const acc = shop.getAccount();
       const equipped = shop.getEquippedUids();
       const inv = Array.isArray(acc?.inventory) ? acc.inventory : [];
-      const toSell = inv.filter((it) => {
-        if (!it || !allowedQ.has(it.quality ?? 0)) return false;
-        if (equipped.has(it.uid)) return false;
-        if (it.safe) return false;
-        if (shop.isStarter(it)) return false;
-        if (Array.isArray(it.jewels) && it.jewels.some(Boolean)) return false;
-        return true;
-      });
+      const matchesPick = (it) => {
+        const q = it.quality ?? 0;
+        const t = (typeof shop.getTier === "function" ? shop.getTier(it) : it.tier) || 1;
+        if (q === 0) return chkQ0;
+        if (q === 1) return chkQ1;
+        if (q === 2) return chkQ2;
+        if (q === 3) return chkQ3;
+        if (q === 4) return (t === 1 && chkL1) || (t === 2 && chkL2) || (t === 3 && chkL3);
+        if (q >= 5) return chkR3;
+        return false;
+      };
+      const toSell = [];
+      let totalGain = 0;
+      let hasHighTier = false;
+      for (const it of inv) {
+        if (!it || !matchesPick(it)) continue;
+        if (Array.isArray(it.cards) && it.cards.some(Boolean)) continue;
+        if (Array.isArray(it.jewels) && it.jewels.some(Boolean)) continue;
+        if (equipped.has(it.uid)) continue;
+        if (it.safe) continue;
+        if (shop.isStarter(it)) continue;
+        const price = Number(shop.getSellPrice(it)) || 0;
+        if (price <= 0) continue;
+        toSell.push(it);
+        totalGain += price;
+        if ((it.quality ?? 0) >= 4) hasHighTier = true;
+      }
       if (!toSell.length) {
-        showSellMsg(tl("沒有符合條件的可販賣裝備。", "No eligible gear found to sell.", "売却可能な対象装備はありません。"));
+        showSellMsg(tl("沒有符合條件的可賣裝備。", "No eligible gear found to sell.", "売却可能な対象装備はありません。"));
         return;
       }
-      let totalGain = 0;
-      for (const it of toSell) {
-        totalGain += Math.max(0, Number(shop.getSellPrice(it)) || 0);
-      }
-      const qNames = qChecks.filter((x) => x[1]).map((x) => x[2]).join("/");
+      const labels = [
+        chkQ0 && tl("普通", "Common", "一般"),
+        chkQ1 && tl("優良", "Uncommon", "高級"),
+        chkQ2 && tl("稀有", "Rare", "レア"),
+        chkQ3 && tl("史詩", "Epic", "エピック"),
+        chkL1 && tl("傳說T1", "Leg T1", "伝説T1"),
+        chkL2 && tl("傳說T2", "Leg T2", "伝説T2"),
+        chkL3 && tl("傳說T3", "Leg T3", "伝説T3"),
+        chkR3 && tl("神器T3", "Relic T3", "神器T3"),
+      ].filter(Boolean).join("/");
+      const highWarn = hasHighTier
+        ? tl("\n⚠️ 注意：本次包含【傳說／神器】裝備，賣出後無法復原！", "\n⚠️ WARNING: Includes Legendary/Relic gear! This cannot be undone.", "\n⚠️ 注意：伝説／神器装備が含まれています。元に戻せません！")
+        : "";
       const confirmTxt = tl(
-        `確定要賣出 ${toSell.length} 件裝備（${qNames}），共獲得 ${totalGain.toLocaleString()} 卡普拉點數嗎？\n（已鑲嵌卡片將退回卡冊，不會賣出任何卡片）`,
-        `Sell ${toSell.length} gear items (${qNames}) for ${totalGain.toLocaleString()} Kafra Points?\n(Socketed cards will be returned to your album; no cards are sold.)`,
-        `${toSell.length}個の装備（${qNames}）を合計 ${totalGain.toLocaleString()} カプラポイントで売却しますか？\n（装着中のカードはカード帖へ返却され、カードは売却されません）`
+        `確定要賣出 ${toSell.length} 件裝備（${labels}），共獲得 ${totalGain.toLocaleString()} 卡普拉點數嗎？${highWarn}`,
+        `Sell ${toSell.length} gear items (${labels}) for ${totalGain.toLocaleString()} Kafra Points?${highWarn}`,
+        `${toSell.length}個の装備（${labels}）を合計 ${totalGain.toLocaleString()} カプラポイントで売却しますか？${highWarn}`
       );
       if (!confirm(confirmTxt)) return;
 
       const sellUids = new Set(toSell.map((it) => it.uid));
-      let returnedCards = 0;
-      if (!acc.cards || typeof acc.cards !== "object") acc.cards = {};
-      for (const it of toSell) {
-        if (Array.isArray(it.cards)) {
-          for (const cid of it.cards) {
-            if (cid) {
-              acc.cards[cid] = (acc.cards[cid] || 0) + 1;
-              returnedCards++;
-            }
-          }
-        }
-      }
       acc.inventory = inv.filter((it) => !sellUids.has(it.uid));
       acc.kafra = Math.max(0, Math.round((acc.kafra || 0) + totalGain));
       shop.saveAccount(acc);
       showSellMsg(
         tl(
-          `✅ 已賣出 ${toSell.length} 件裝備，獲得 ${totalGain.toLocaleString()} 卡普拉點數${returnedCards ? `（退回 ${returnedCards} 張卡片）` : ""}！`,
-          `✅ Sold ${toSell.length} items for ${totalGain.toLocaleString()} Kafra Points${returnedCards ? ` (${returnedCards} cards returned)` : ""}!`,
-          `✅ ${toSell.length}個売却し、${totalGain.toLocaleString()} カプラポイント獲得${returnedCards ? `（カード${returnedCards}枚返却）` : ""}！`
+          `✅ 已賣出 ${toSell.length} 件裝備，獲得 ${totalGain.toLocaleString()} 卡普拉點數！`,
+          `✅ Sold ${toSell.length} items for ${totalGain.toLocaleString()} Kafra Points!`,
+          `✅ ${toSell.length}個売却し、${totalGain.toLocaleString()} カプラポイント獲得！`
         )
       );
     };

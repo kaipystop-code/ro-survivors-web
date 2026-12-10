@@ -32,6 +32,8 @@
     pickStrategy: "balanced", // "vanilla" | "balanced" | "dps" | "survive"
     classScripts: {}, // { [classId]: { priority: string[], avoid: string[], aspects: string[] } }
     autoBell: true,
+    autoDodge: true,
+    crowdEscape: "urgent",
     autoPickup: true,
     pickMeat: true,
     pickMagnet: true,
@@ -39,6 +41,9 @@
     wakeLock: true,
     fabPos: "bl", // "bl" | "br2" | "br" | "tr" | "tl" | "tc"
     fabIconOnly: false,
+    autoSellEnabled: false,
+    autoSellScope: "new",
+    autoSellTiers: { q0: true, q1: true, q2: true, q3: true, l1: false, l2: false, l3: false, r3: false },
   };
 
   function sanitizeScript(raw) {
@@ -211,6 +216,8 @@
         pickStrategy: ["vanilla", "balanced", "dps", "survive"].includes(p.pickStrategy) ? p.pickStrategy : "balanced",
         classScripts: scripts,
         autoBell: p.autoBell !== undefined ? Boolean(p.autoBell) : true,
+        autoDodge: p.autoDodge !== undefined ? Boolean(p.autoDodge) : true,
+        crowdEscape: ["off", "urgent", "active"].includes(p.crowdEscape) ? p.crowdEscape : "urgent",
         autoPickup: p.autoPickup !== undefined ? Boolean(p.autoPickup) : true,
         pickMeat: p.pickMeat !== undefined ? Boolean(p.pickMeat) : true,
         pickMagnet: p.pickMagnet !== undefined ? Boolean(p.pickMagnet) : true,
@@ -218,6 +225,15 @@
         wakeLock: p.wakeLock !== undefined ? Boolean(p.wakeLock) : true,
         fabPos: ["bl", "br2", "br", "tr", "tl", "tc"].includes(p.fabPos) ? p.fabPos : "bl",
         fabIconOnly: Boolean(p.fabIconOnly),
+        autoSellEnabled: Boolean(p.autoSellEnabled),
+        autoSellScope: p.autoSellScope === "all" ? "all" : "new",
+        autoSellTiers: (() => {
+          const d = { q0: true, q1: true, q2: true, q3: true, l1: false, l2: false, l3: false, r3: false };
+          if (p.autoSellTiers && typeof p.autoSellTiers === "object") {
+            for (const k of Object.keys(d)) if (p.autoSellTiers[k] !== undefined) d[k] = Boolean(p.autoSellTiers[k]);
+          }
+          return d;
+        })(),
       };
     } catch {
       return { ...defaultState, classScripts: {} };
@@ -249,6 +265,9 @@
   let manualOverrideUntil = 0;
   let lastMoveTarget = null;
   let moveStatusText = "";
+  let activeTelegraphs = [];
+  let lastEscapeDir = null;
+  let runInvSnapshot = null;
 
   const session = {
     startedAt: state.enabled ? Date.now() : 0,
@@ -261,6 +280,8 @@
     eggs: 0,
     banished: 0,
     rerolled: 0,
+    soldCount: 0,
+    soldKafra: 0,
     lootLog: new Map(), // key -> { type, name, q, count }
     lastStatus: "",
     lastDecision: "",
@@ -308,6 +329,15 @@
   }
 
   const AUTOPLAY_CHANGELOG = [
+    {
+      ver: "v2.5",
+      date: "2026-12-10",
+      items: [
+        ["改善", "新增置頂快捷列（啟動停止／重開上一關／單次測試／暗幕）與 5 分頁設計（循環／走位／腳本／紀錄／設定），大幅縮短視窗。", "Added pinned quick bar (Start/Stop, Replay, 1x Test, Saver) and 5-tab layout for compact mobile navigation.", "上部固定クイックバーと5タブ構成を追加し、スマホ操作を簡潔にしました。"],
+        ["新增", "新增結算自動賣低階裝備（8 品質／階級勾選，支援僅賣本場新掉落，強制保護精煉／插卡／寶石／上鎖／穿戴中）。", "Added end-of-run auto-sell for low-tier gear (8 quality/tier options, new-drops-only mode, strict protection).", "ステージ終了時の低レア装備自動売却（今回ドロップのみ可・精錬/カード/宝石等完全保護）を追加。"],
+        ["新增", "新增頭目警示區（紅圈／紅線／扇形）自動閃避與密集怪群缺口突圍走位，並維持手動搖桿讓權 2 秒。", "Added Boss Telegraph Auto-Dodge (circle/ring/cone/line) and Crowd Gap Escape movement.", "ボス警告エリア自動回避と敵群ギャップ回避移動を追加しました。"],
+      ],
+    },
     {
       ver: "v2.4",
       date: "2026-12-09",
@@ -1038,7 +1068,7 @@
       moveStatusText = "";
       return;
     }
-    if (!state.autoBell && !state.autoPickup) {
+    if (!state.autoBell && !state.autoDodge && state.crowdEscape === "off" && !state.autoPickup) {
       moveStatusText = "";
       return;
     }
@@ -1083,8 +1113,25 @@
 
     const px = game.player.x;
     const py = game.player.y;
+    const clampPt = (tx, ty) => {
+      const b = game.bounds;
+      if (b) {
+        tx = Math.max((b.x0 ?? -Infinity) + 24, Math.min((b.x1 ?? Infinity) - 24, tx));
+        ty = Math.max((b.y0 ?? -Infinity) + 24, Math.min((b.y1 ?? Infinity) - 24, ty));
+      }
+      return [tx, ty];
+    };
+    const isWalkablePt = (tx, ty) => {
+      const [cx, cy] = clampPt(tx, ty);
+      if (tx !== cx || ty !== cy) return false;
+      if (game.walk && typeof game.walk.walkable === "function") {
+        try { return game.walk.walkable(cx, cy); } catch {}
+      }
+      return true;
+    };
     const moveToSafe = (tx, ty) => {
       if (typeof game.moveTo !== "function") return;
+      [tx, ty] = clampPt(tx, ty);
       if (lastMoveTarget && Math.hypot(lastMoveTarget.x - tx, lastMoveTarget.y - ty) < 20 && game.movePath && game.movePath.length > 0) {
         return;
       }
@@ -1093,6 +1140,31 @@
         game.moveTo(tx, ty);
       } catch {}
     };
+
+    // Prune expired telegraphs
+    activeTelegraphs = activeTelegraphs.filter((t) => t && t.game === game && (!t.isActive || t.isActive()));
+    const pad = 26;
+    const isInShape = (sh, x, y, extra = pad) => {
+      if (!sh) return false;
+      const sx = x - (sh.x || 0), sy = y - (sh.y || 0);
+      if (sh.kind === "circle") return sx * sx + sy * sy < (sh.r + extra) * (sh.r + extra);
+      if (sh.kind === "ring") {
+        const d = Math.hypot(sx, sy);
+        return d < sh.r + extra && d > (sh.r0 || 0) - extra;
+      }
+      if (sh.kind === "cone") {
+        const d = Math.hypot(sx, sy);
+        if (d > sh.r + extra) return false;
+        if (d < extra * 1.8) return true;
+        let ang = Math.atan2(sy, sx) - (sh.ang || 0);
+        ang = Math.atan2(Math.sin(ang), Math.cos(ang));
+        return Math.abs(ang) < (sh.half || 0.5) + extra / Math.max(1, d);
+      }
+      const c = Math.cos(sh.ang || 0), sn = Math.sin(sh.ang || 0);
+      const along = sx * c + sy * sn, perp = -sx * sn + sy * c;
+      return along > -extra && along < (sh.len || 0) + extra && Math.abs(perp) < (sh.w || 40) / 2 + extra;
+    };
+    const inDangerZone = (x, y) => activeTelegraphs.some((t) => isInShape(t.shape, x, y, pad));
 
     // Priority 1: Moonlight Bell safe circle (or unseal sub-boss)
     if (state.autoBell && activeBell) {
@@ -1125,7 +1197,87 @@
       return;
     }
 
-    // Priority 2..4: Meat (HP < 80%) > Magnet > Affordable Chest
+    // Priority 2: Boss Telegraph Dodge
+    if (state.autoDodge && activeTelegraphs.length > 0 && inDangerZone(px, py)) {
+      let bestPt = null;
+      let bestScore = -Infinity;
+      const dirs = 16;
+      for (const dist of [70, 130, 200]) {
+        for (let i = 0; i < dirs; i++) {
+          const ang = (i * Math.PI * 2) / dirs;
+          const tx = px + Math.cos(ang) * dist;
+          const ty = py + Math.sin(ang) * dist;
+          if (!isWalkablePt(tx, ty)) continue;
+          const safe = !inDangerZone(tx, ty);
+          let sc = (safe ? 10000 : -5000) - dist * 2;
+          if (lastEscapeDir !== null) {
+            const diff = Math.abs(Math.atan2(Math.sin(ang - lastEscapeDir), Math.cos(ang - lastEscapeDir)));
+            sc += (Math.PI - diff) * 40;
+          }
+          if (sc > bestScore) {
+            bestScore = sc;
+            bestPt = { x: tx, y: ty, ang, safe };
+          }
+        }
+        if (bestPt && bestPt.safe) break;
+      }
+      if (bestPt) {
+        lastEscapeDir = bestPt.ang;
+        moveStatusText = tl("🔴 閃避頭目警示區", "🔴 Dodging boss zone", "🔴 ボス警告回避");
+        moveToSafe(bestPt.x, bestPt.y);
+        return;
+      }
+    }
+
+    // Priority 3: Crowd Gap Escape
+    if (state.crowdEscape !== "off" && Array.isArray(game.enemies) && game.enemies.length > 0) {
+      const hpRatio = game.stats?.maxHp ? (Number(game.hp) || 0) / Number(game.stats.maxHp) : 1;
+      let nearCount = 0;
+      const secScore = new Array(12).fill(0);
+      for (const en of game.enemies) {
+        if (!en || en.dead || en.removed) continue;
+        const dx = en.x - px, dy = en.y - py;
+        const d = Math.hypot(dx, dy);
+        if (d > 300) continue;
+        if (d < 125) nearCount++;
+        const w = (en.isBoss || en.def?.boss || en.def?.mini) ? 3.5 : 1;
+        const prox = (320 - d) / 320;
+        const ang = (Math.atan2(dy, dx) + Math.PI * 2) % (Math.PI * 2);
+        const sIdx = Math.floor((ang / (Math.PI * 2)) * 12) % 12;
+        secScore[sIdx] += w * prox;
+        secScore[(sIdx + 1) % 12] += w * prox * 0.45;
+        secScore[(sIdx + 11) % 12] += w * prox * 0.45;
+      }
+      const needEscape = state.crowdEscape === "active" ? nearCount >= 4 : (nearCount >= 6 || (nearCount >= 3 && hpRatio < 0.65));
+      if (needEscape) {
+        let bestIdx = -1;
+        let bestSc = Infinity;
+        for (let i = 0; i < 12; i++) {
+          const ang = (i * Math.PI * 2) / 12;
+          const tx = px + Math.cos(ang) * 140;
+          const ty = py + Math.sin(ang) * 140;
+          if (!isWalkablePt(tx, ty) || (state.autoDodge && inDangerZone(tx, ty))) continue;
+          let penalty = secScore[i];
+          if (lastEscapeDir !== null) {
+            const diff = Math.abs(Math.atan2(Math.sin(ang - lastEscapeDir), Math.cos(ang - lastEscapeDir)));
+            penalty += diff * 0.35;
+          }
+          if (penalty < bestSc) {
+            bestSc = penalty;
+            bestIdx = i;
+          }
+        }
+        if (bestIdx >= 0) {
+          const ang = (bestIdx * Math.PI * 2) / 12;
+          lastEscapeDir = ang;
+          moveStatusText = tl("👾 怪群缺口突圍", "👾 Escaping monster crowd", "👾 敵群から回避移動");
+          moveToSafe(px + Math.cos(ang) * 140, py + Math.sin(ang) * 140);
+          return;
+        }
+      }
+    }
+
+    // Priority 4..6: Meat (HP < 80%) > Magnet > Affordable Chest (pause if inside telegraph)
     if (state.autoPickup && Array.isArray(game.pickups) && game.pickups.length > 0) {
       const hpRatio = game.stats?.maxHp ? (Number(game.hp) || 0) / Number(game.stats.maxHp) : 1;
       const needMeat = state.pickMeat && hpRatio < 0.8;
@@ -1145,6 +1297,7 @@
 
       for (const p of game.pickups) {
         if (!p || p.dead) continue;
+        if (state.autoDodge && activeTelegraphs.length > 0 && inDangerZone(p.x, p.y)) continue;
         const dx = p.x - px;
         const dy = p.y - (py - 20);
         const d2 = dx * dx + dy * dy;
@@ -1317,6 +1470,59 @@
       return;
     }
 
+    // End-of-run auto-sell low-tier gear via __roShopBridge
+    if (state.autoSellEnabled && window.__roShopBridge) {
+      try {
+        const shop = window.__roShopBridge;
+        const acc = shop.getAccount();
+        const equipped = shop.getEquippedUids();
+        const inv = Array.isArray(acc?.inventory) ? acc.inventory : [];
+        const t = state.autoSellTiers || {};
+        const matchesTier = (it) => {
+          const q = it.quality ?? 0;
+          const tr = (typeof shop.getTier === "function" ? shop.getTier(it) : it.tier) || 1;
+          if (q === 0) return Boolean(t.q0);
+          if (q === 1) return Boolean(t.q1);
+          if (q === 2) return Boolean(t.q2);
+          if (q === 3) return Boolean(t.q3);
+          if (q === 4) return (tr === 1 && t.l1) || (tr === 2 && t.l2) || (tr === 3 && t.l3);
+          if (q >= 5) return Boolean(t.r3 && tr >= 3);
+          return false;
+        };
+        const toSell = [];
+        let gain = 0;
+        for (const it of inv) {
+          if (!it || !matchesTier(it)) continue;
+          if (state.autoSellScope === "new" && runInvSnapshot && runInvSnapshot.has(it.uid)) continue;
+          if (equipped.has(it.uid)) continue;
+          if (it.safe) continue;
+          if (shop.isStarter(it)) continue;
+          if ((Number(it.refine) || 0) > 0) continue;
+          if (Array.isArray(it.cards) && it.cards.some(Boolean)) continue;
+          if (Array.isArray(it.jewels) && it.jewels.some(Boolean)) continue;
+          const pr = Number(shop.getSellPrice(it)) || 0;
+          if (pr <= 0) continue;
+          toSell.push(it);
+          gain += pr;
+        }
+        if (toSell.length > 0) {
+          const sellSet = new Set(toSell.map((x) => x.uid));
+          acc.inventory = inv.filter((x) => !sellSet.has(x.uid));
+          acc.kafra = Math.max(0, Math.round((acc.kafra || 0) + gain));
+          shop.saveAccount(acc);
+          session.soldCount += toSell.length;
+          session.soldKafra += gain;
+          pushDecisionLog({
+            kind: "sell",
+            tag: tl("結算賣裝", "AutoSell", "自動売却"),
+            cands: state.autoSellScope === "new" ? tl("本場新掉落", "New Drops", "今回ドロップ") : tl("全背包", "Full Bag", "全所持品"),
+            actions: "",
+            pick: `💰 ${toSell.length}${tl("件", "x", "個")} → +${gain.toLocaleString()} Kafra`,
+          });
+        }
+      } catch {}
+    }
+
     if (cardsDropped > 0 && state.vibrateOnCard) {
       vibe([80, 50, 120]);
     }
@@ -1439,11 +1645,21 @@
       if (!game || !ctx) return;
       activeBell = { game, ctx };
     },
+    onTelegraph(game, tg) {
+      if (!game || !tg || !tg.shape) return;
+      activeTelegraphs.push({ ...tg, game });
+    },
     onStageStart(info) {
       lastStageInfo = info || null;
       activeBell = null;
+      activeTelegraphs = [];
+      lastEscapeDir = null;
       lastMoveTarget = null;
       moveStatusText = "";
+      try {
+        const acc = window.__roShopBridge?.getAccount?.();
+        runInvSnapshot = new Set((acc?.inventory || []).map((x) => x && x.uid).filter(Boolean));
+      } catch { runInvSnapshot = null; }
       cancelPopupPick();
       cancelCountdown();
       void syncWakeLock();
@@ -1509,6 +1725,10 @@
   let advScriptEl = null;
   let scriptMsgEl = null;
   let posGrid = null;
+  let crowdGrid = null;
+  let asScopeGrid = null;
+  let chkAutoDodge = null;
+  let chkAutoSellEn = null;
 
   let chkAutoPick = null;
   let chkPopupPick = null;
@@ -2250,7 +2470,7 @@
     if (fabLabel) {
       fabLabel.textContent = state.fabIconOnly ? "🔁" : tl("🔁 自動重開", "🔁 Auto-Loop", "🔁 自動周回");
     }
-    setText("ro-ap-title", tl("🔁 自動掛機 v2.4（獨立模組）", "🔁 Auto-Loop v2.4", "🔁 自動周回 v2.4（独立）"));
+    setText("ro-ap-title", tl("🔁 自動掛機 v2.5（獨立模組）", "🔁 Auto-Loop v2.5", "🔁 自動周回 v2.5（独立）"));
     renderNewsBox();
     setText("ro-ap-sec-loop", tl("循環重開與停損規則", "Loop & Stop-Loss Rules", "自動再出撃・停止ルール"));
     setText("ro-ap-sec-move", tl("精簡撿物與月夜貓躲鐘", "Pickup & Moonlight Bell", "回収・月夜猫安全圏"));
@@ -2283,6 +2503,31 @@
     setChkLabel("ro-ap-autochest", tl("<b>自動開寶箱</b>（開箱不暫停，依下方 5 槽位腳本自動選）", "<b>Auto-Open Chests</b> (no pause, uses 5-slot script below)", "<b>自動宝箱</b>（一時停止せず下の5枠設定で選択）"));
     setChkLabel("ro-ap-autodeity", tl("<b>自動選神明（依職業腳本 ★優先順位）</b>", "<b>Auto-Pick Deity (follows ★priority)</b>", "<b>Deity自動選択（★優先順）</b>"));
     setChkLabel("ro-ap-popuppick", tl("<b>彈窗再自動選</b>（先顯示選卡視窗約 0.8 秒再選，方便確認腳本）", "<b>Popup Then Auto-Pick</b> (shows cards ~0.8s before picking)", "<b>ポップアップ後に自動選択</b>（約0.8秒表示後に選択）"));
+    setChkLabel("ro-ap-autododge", tl("<b>🔴 頭目警示區（紅圈／紅線／扇形）自動閃避</b>", "<b>🔴 Auto-Dodge Boss Telegraph Zones</b>", "<b>🔴 ボス警告エリア自動回避</b>"));
+    setChkLabel("ro-ap-autosell-en", tl("<b>啟用結算自動賣裝</b>（每場結束時依下方品質自動清理）", "<b>Enable End-of-Run Auto-Sell</b>", "<b>終了時自動売却を有効化</b>"));
+    setText("ro-ap-lbl-crowd", tl("👾 密集怪群突圍走位：", "👾 Crowd Escape:", "👾 敵群回避移動："));
+    setText("ro-ap-sec-autosell", tl("🧹 結算自動賣低階裝備", "🧹 End-of-Run Auto-Sell", "🧹 終了時自動売却"));
+    setText("ro-ap-quick-replay", tl("🔁 重開上一關", "🔁 Replay", "🔁 再出撃"));
+    setText("ro-ap-single-test", tl("🧪 單次測試", "🧪 1x Test", "🧪 単発テスト"));
+    setText("ro-ap-open-saver", tl("🌙 暗幕", "🌙 Saver", "🌙 暗幕"));
+    const apTabNames = {
+      loop: tl("🔁 循環", "🔁 Loop", "🔁 周回"),
+      move: tl("🏃 走位", "🏃 Move", "🏃 移動"),
+      script: tl("🎯 腳本", "🎯 Script", "🎯 設定"),
+      log: tl("📜 紀錄", "📜 Log", "📜 履歴"),
+      cfg: tl("⚙️ 設定", "⚙️ More", "⚙️ その他"),
+    };
+    if (modalEl) modalEl.querySelectorAll("#ro-ap-tabs .ro-ap-tab").forEach((tb) => {
+      if (apTabNames[tb.dataset.tab]) tb.textContent = apTabNames[tb.dataset.tab];
+    });
+    if (crowdGrid) {
+      const cn = { off: ["關閉", "Off", "OFF"], urgent: ["危急防圍毆", "Urgent", "ピンチ時"], active: ["積極走位", "Active", "積極的"] };
+      for (const b of crowdGrid.querySelectorAll("button")) if (cn[b.dataset.val]) b.textContent = tl(...cn[b.dataset.val]);
+    }
+    if (asScopeGrid) {
+      const sn = { new: ["僅賣本場新掉落", "New Drops Only", "今回ドロップのみ"], all: ["全背包掃描", "Full Inventory", "全所持品"] };
+      for (const b of asScopeGrid.querySelectorAll("button")) if (sn[b.dataset.val]) b.textContent = tl(...sn[b.dataset.val]);
+    }
     setChkLabel("ro-ap-autobell", tl("<b>月夜貓大鐘自動進安全圈</b>（被封印時先靠近封印小王，解封即進圈）", "<b>Moonlight Bell Auto-Safe Zone</b> (approaches seal boss if sealed)", "<b>月夜猫の鐘 自動安全圏</b>（封印時はボスへ接近）"));
     setChkLabel("ro-ap-autopickup", tl("<b>精簡自動撿物</b>（拉觸控搖桿立即手動讓權 2 秒）", "<b>Smart Pickup Move</b> (yields 2s on manual joystick)", "<b>軽量アイテム回収</b>（手動操作時は2秒譲歩）"));
     setChkLabel("ro-ap-pick-meat", tl("🍖 肉塊（HP &lt; 80%）", "🍖 Meat (&lt;80% HP)", "🍖 肉（HP80%未満）"));
@@ -2358,8 +2603,8 @@
     if (toggleMainBtn) {
       toggleMainBtn.className = `ro-ap-btn ro-ap-main-toggle ${state.enabled ? "warn" : "primary"}`;
       toggleMainBtn.textContent = state.enabled
-        ? tl("⏹ 停止自動循環", "⏹ Stop Auto-Loop", "⏹ 自動周回を停止")
-        : tl("▶ 開啟自動循環", "▶ Start Auto-Loop", "▶ 自動周回を開始");
+        ? tl("⏹ 停止", "⏹ Stop", "⏹ 停止")
+        : tl("▶ 啟動", "▶ Start", "▶ 開始");
     }
 
     setActiveGrid(modeGrid, state.mode);
@@ -2369,12 +2614,20 @@
     setActiveGrid(timeGrid, state.maxMinutes);
     setActiveGrid(stratGrid, state.pickStrategy);
     setActiveGrid(posGrid, state.fabPos);
+    setActiveGrid(crowdGrid, state.crowdEscape);
+    setActiveGrid(asScopeGrid, state.autoSellScope);
 
     if (chkAutoPick) chkAutoPick.checked = state.autoPick;
     if (chkAutoChest) chkAutoChest.checked = state.autoChest;
     if (chkAutoDeity) chkAutoDeity.checked = state.autoDeity;
     if (chkPopupPick) chkPopupPick.checked = state.popupPick;
     if (chkAutoBell) chkAutoBell.checked = state.autoBell;
+    if (chkAutoDodge) chkAutoDodge.checked = state.autoDodge;
+    if (chkAutoSellEn) chkAutoSellEn.checked = state.autoSellEnabled;
+    for (const k of ["q0", "q1", "q2", "q3", "l1", "l2", "l3", "r3"]) {
+      const el = document.getElementById(`ro-ap-as-${k}`);
+      if (el) el.checked = Boolean(state.autoSellTiers?.[k]);
+    }
     if (chkAutoPickup) chkAutoPickup.checked = state.autoPickup;
     if (chkPickMeat) { chkPickMeat.checked = state.pickMeat; chkPickMeat.disabled = !state.autoPickup; }
     if (chkPickMagnet) { chkPickMagnet.checked = state.pickMagnet; chkPickMagnet.disabled = !state.autoPickup; }
@@ -2402,6 +2655,7 @@
         `${tl("完成場次", "Runs", "回数")}：<b>${session.runs}${capStr}</b>（${tl("勝", "W", "勝")} <b>${session.wins}</b> / ${tl("敗", "L", "敗")} <b>${session.losses}</b>${session.lossStreak > 0 ? ` · ${tl("連敗", "Streak", "連敗")} <b>${session.lossStreak}</b>` : ""}）${timeStr}${batStr}`,
         `${tl("累計掉落", "Loot", "累計")}：${tl("裝備", "Gear", "装備")} <b>${session.loot}</b> · ${tl("卡片", "Cards", "カード")} <b>${session.cards}</b> · ${tl("寵物蛋", "Eggs", "卵")} <b>${session.eggs}</b>`,
         `🚫 ${tl("自動放逐", "Banished", "自動追放")}：<b>${session.banished}</b> · 🎲 ${tl("重抽", "Rerolls", "リロール")}：<b>${session.rerolled}</b> ${perkStr}`,
+        session.soldCount > 0 ? `🧹 ${tl("結算賣出", "Auto-Sold", "自動売却")}：<b>${session.soldCount}</b>${tl("件", "x", "個")}（+${session.soldKafra.toLocaleString()} Kafra）` : "",
         session.lastDecision ? `${tl("最近決策", "Last", "直近")}：<b>${esc(session.lastDecision)}</b>` : "",
       ].filter(Boolean).join("<br>");
     }
@@ -2635,7 +2889,11 @@
       .ro-ap-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 11px; }
       .ro-ap-title { font-size: 15.5px; font-weight: 800; color: #ffffff; }
       .ro-ap-close { background: rgba(255, 255, 255, 0.1); border: none; color: #dce6ff; width: 28px; height: 28px; border-radius: 8px; font-size: 15px; cursor: pointer; }
-      .ro-ap-top-acts { display: flex; gap: 8px; margin-bottom: 10px; }
+      .ro-ap-top-acts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 8px; position: sticky; top: 0; z-index: 4; background: #141a2b; padding: 4px 0 6px; border-bottom: 1px solid rgba(132,185,255,0.18); }
+      .ro-ap-top-acts .ro-ap-btn { padding: 7px 4px; font-size: 11.5px; text-align: center; }
+      .ro-ap-tabs { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; margin-bottom: 10px; }
+      .ro-ap-tab { padding: 6px 2px; border-radius: 7px; border: 1px solid rgba(164, 194, 255, 0.25); background: rgba(255,255,255,0.06); color: #cfe0ff; font-size: 11.5px; font-weight: 700; cursor: pointer; text-align: center; }
+      .ro-ap-tab.active { background: rgba(88, 146, 255, 0.34); border-color: rgba(132, 185, 255, 0.85); color: #fff; }
       .ro-ap-main-toggle { flex: 1; padding: 10px 10px !important; font-size: 13.5px !important; }
       .ro-ap-saver-btn { flex: 0 0 auto; padding: 10px 11px !important; font-size: 12.5px !important; background: rgba(45, 58, 92, 0.85); }
       .ro-ap-sec { background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.08); border-radius: 10px; padding: 11px 12px; margin-bottom: 10px; }
@@ -2758,22 +3016,26 @@
     modalEl.innerHTML = `
       <div id="ro-ap-panel">
         <div class="ro-ap-head">
-          <div class="ro-ap-title" id="ro-ap-title">🔁 自動掛機 v2.4（獨立模組）</div>
+          <div class="ro-ap-title" id="ro-ap-title">🔁 自動掛機 v2.5（獨立模組）</div>
           <button type="button" class="ro-ap-close" id="ro-ap-close">✕</button>
         </div>
 
         <div class="ro-ap-top-acts">
-          <button type="button" class="ro-ap-btn primary ro-ap-main-toggle" id="ro-ap-toggle-main">▶ 開啟自動循環</button>
-          <button type="button" class="ro-ap-btn ro-ap-saver-btn" id="ro-ap-open-saver">🌙 省電暗幕</button>
+          <button type="button" class="ro-ap-btn primary ro-ap-main-toggle" id="ro-ap-toggle-main">▶ 啟動</button>
+          <button type="button" class="ro-ap-btn" id="ro-ap-quick-replay">🔁 重開上一關</button>
+          <button type="button" class="ro-ap-btn" id="ro-ap-single-test">🧪 單次測試</button>
+          <button type="button" class="ro-ap-btn ro-ap-saver-btn" id="ro-ap-open-saver">🌙 暗幕</button>
         </div>
 
-        <div class="ro-ap-sec" id="ro-ap-news-sec">
-          <h4 id="ro-ap-sec-news">📜 版本更新內容</h4>
-          <div class="ro-ap-grid" id="ro-ap-news-tabs" style="margin-bottom:6px;"></div>
-          <div id="ro-ap-news-body" style="font-size:11.5px;line-height:1.5;color:#d6e2ff;"></div>
+        <div class="ro-ap-tabs" id="ro-ap-tabs">
+          <button type="button" class="ro-ap-tab active" data-tab="loop">🔁 循環</button>
+          <button type="button" class="ro-ap-tab" data-tab="move">🏃 走位</button>
+          <button type="button" class="ro-ap-tab" data-tab="script">🎯 腳本</button>
+          <button type="button" class="ro-ap-tab" data-tab="log">📜 紀錄</button>
+          <button type="button" class="ro-ap-tab" data-tab="cfg">⚙️ 設定</button>
         </div>
 
-        <div class="ro-ap-sec">
+        <div class="ro-ap-sec" data-tab="loop">
           <h4 id="ro-ap-sec-loop">循環重開與停損規則</h4>
           <div class="ro-ap-sub-lbl" id="ro-ap-lbl-mode">重開條件：</div>
           <div class="ro-ap-grid" id="ro-ap-mode-grid"></div>
@@ -2791,8 +3053,11 @@
           <label class="ro-ap-chk"><input type="checkbox" id="ro-ap-wakelock" /><span></span></label>
         </div>
 
-        <div class="ro-ap-sec">
+        <div class="ro-ap-sec" data-tab="move">
           <h4 id="ro-ap-sec-move">精簡撿物與月夜貓躲鐘</h4>
+          <label class="ro-ap-chk"><input type="checkbox" id="ro-ap-autododge" /><span></span></label>
+          <div class="ro-ap-sub-lbl" id="ro-ap-lbl-crowd">👾 密集怪群突圍走位：</div>
+          <div class="ro-ap-grid" id="ro-ap-crowd-grid" style="margin-bottom:8px;"></div>
           <label class="ro-ap-chk"><input type="checkbox" id="ro-ap-autobell" /><span></span></label>
           <label class="ro-ap-chk"><input type="checkbox" id="ro-ap-autopickup" /><span></span></label>
           <div class="ro-ap-sub-chks">
@@ -2802,7 +3067,7 @@
           </div>
         </div>
 
-        <div class="ro-ap-sec">
+        <div class="ro-ap-sec" data-tab="script">
           <h4 id="ro-ap-sec-pick">智慧選技與職業腳本</h4>
           <label class="ro-ap-chk"><input type="checkbox" id="ro-ap-autopick" /><span></span></label>
           <label class="ro-ap-chk"><input type="checkbox" id="ro-ap-autochest" /><span></span></label>
@@ -2824,7 +3089,24 @@
           <div class="ro-ap-msg" id="ro-ap-script-msg"></div>
         </div>
 
-        <div class="ro-ap-sec">
+        <div class="ro-ap-sec" data-tab="script">
+          <h4 id="ro-ap-sec-autosell">🧹 結算自動賣低階裝備</h4>
+          <label class="ro-ap-chk"><input type="checkbox" id="ro-ap-autosell-en" /><span></span></label>
+          <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:5px 10px;margin:6px 0;font-size:11.5px;">
+            <label class="ro-ap-chk" style="margin:0;"><input type="checkbox" id="ro-ap-as-q0" /><span>普通 (Q0)</span></label>
+            <label class="ro-ap-chk" style="margin:0;"><input type="checkbox" id="ro-ap-as-q1" /><span>優良 (Q1)</span></label>
+            <label class="ro-ap-chk" style="margin:0;"><input type="checkbox" id="ro-ap-as-q2" /><span>稀有 (Q2)</span></label>
+            <label class="ro-ap-chk" style="margin:0;"><input type="checkbox" id="ro-ap-as-q3" /><span>史詩 (Q3)</span></label>
+            <label class="ro-ap-chk" style="margin:0;"><input type="checkbox" id="ro-ap-as-l1" /><span>傳說 T1</span></label>
+            <label class="ro-ap-chk" style="margin:0;"><input type="checkbox" id="ro-ap-as-l2" /><span>傳說 T2</span></label>
+            <label class="ro-ap-chk" style="margin:0;"><input type="checkbox" id="ro-ap-as-l3" /><span>傳說 T3</span></label>
+            <label class="ro-ap-chk" style="margin:0;"><input type="checkbox" id="ro-ap-as-r3" /><span>神器 T3</span></label>
+          </div>
+          <div class="ro-ap-grid" id="ro-ap-as-scope-grid"></div>
+          <div class="ro-ap-note" id="ro-ap-as-note">🛡️ 排除穿戴中／上鎖／初始／有精煉／插卡／插寶石</div>
+        </div>
+
+        <div class="ro-ap-sec" data-tab="log">
           <h4 id="ro-ap-sec-stats">本輪戰績與戰利品明細</h4>
           <div class="ro-ap-stats" id="ro-ap-stats-box"></div>
           <div class="ro-ap-loot-list" id="ro-ap-loot-list"></div>
@@ -2841,11 +3123,17 @@
           <div class="ro-ap-note" id="ro-ap-status-note"></div>
         </div>
 
-        <div class="ro-ap-sec">
+        <div class="ro-ap-sec" data-tab="cfg">
           <h4 id="ro-ap-sec-ui">按鈕外觀與操作</h4>
           <div class="ro-ap-sub-lbl" id="ro-ap-lbl-pos">按鈕位置：</div>
           <div class="ro-ap-grid" id="ro-ap-pos-grid" style="margin-bottom:8px;"></div>
           <label class="ro-ap-chk"><input type="checkbox" id="ro-ap-icon-only" /><span></span></label>
+        </div>
+
+        <div class="ro-ap-sec" data-tab="cfg" id="ro-ap-news-sec">
+          <h4 id="ro-ap-sec-news">📜 版本更新內容</h4>
+          <div class="ro-ap-grid" id="ro-ap-news-tabs" style="margin-bottom:6px;"></div>
+          <div id="ro-ap-news-body" style="font-size:11.5px;line-height:1.5;color:#d6e2ff;"></div>
         </div>
 
         <button type="button" class="ro-ap-btn" id="ro-ap-close-bottom" style="width:100%;padding:8px;">關閉（ESC）</button>
@@ -2888,6 +3176,10 @@
     advScriptEl = document.getElementById("ro-ap-adv-script");
     scriptMsgEl = document.getElementById("ro-ap-script-msg");
     posGrid = document.getElementById("ro-ap-pos-grid");
+    crowdGrid = document.getElementById("ro-ap-crowd-grid");
+    asScopeGrid = document.getElementById("ro-ap-as-scope-grid");
+    chkAutoDodge = document.getElementById("ro-ap-autododge");
+    chkAutoSellEn = document.getElementById("ro-ap-autosell-en");
 
     chkAutoPick = document.getElementById("ro-ap-autopick");
     chkPopupPick = document.getElementById("ro-ap-popuppick");
@@ -2929,12 +3221,34 @@
     });
     buildButtons(stratGrid, ["vanilla", "balanced", "dps", "survive"], (v) => { state.pickStrategy = v; });
     buildButtons(posGrid, ["bl", "br2", "br", "tr", "tl", "tc"], (v) => { state.fabPos = v; });
+    buildButtons(crowdGrid, ["off", "urgent", "active"], (v) => { state.crowdEscape = v; });
+    buildButtons(asScopeGrid, ["new", "all"], (v) => { state.autoSellScope = v; });
+
+    let activeApTab = "loop";
+    const applyApTab = () => {
+      modalEl.querySelectorAll("#ro-ap-tabs .ro-ap-tab").forEach((b) => {
+        b.classList.toggle("active", b.dataset.tab === activeApTab);
+      });
+      modalEl.querySelectorAll("[data-tab].ro-ap-sec").forEach((el) => {
+        el.style.display = el.dataset.tab === activeApTab ? "" : "none";
+      });
+    };
+    modalEl.querySelectorAll("#ro-ap-tabs .ro-ap-tab").forEach((b) => {
+      b.onclick = () => { activeApTab = b.dataset.tab; applyApTab(); };
+    });
+    applyApTab();
 
     chkAutoPick.onchange = () => { state.autoPick = chkAutoPick.checked; saveState(); refreshUI(); };
     chkAutoChest.onchange = () => { state.autoChest = chkAutoChest.checked; saveState(); refreshUI(); };
     chkAutoDeity.onchange = () => { state.autoDeity = chkAutoDeity.checked; saveState(); refreshUI(); };
     chkPopupPick.onchange = () => { state.popupPick = chkPopupPick.checked; if (!state.popupPick) cancelPopupPick(); saveState(); refreshUI(); };
     chkAutoBell.onchange = () => { state.autoBell = chkAutoBell.checked; saveState(); refreshUI(); };
+    chkAutoDodge.onchange = () => { state.autoDodge = chkAutoDodge.checked; saveState(); refreshUI(); };
+    chkAutoSellEn.onchange = () => { state.autoSellEnabled = chkAutoSellEn.checked; saveState(); refreshUI(); };
+    for (const k of ["q0", "q1", "q2", "q3", "l1", "l2", "l3", "r3"]) {
+      const el = document.getElementById(`ro-ap-as-${k}`);
+      if (el) el.onchange = () => { state.autoSellTiers[k] = el.checked; saveState(); };
+    }
     chkAutoPickup.onchange = () => { state.autoPickup = chkAutoPickup.checked; saveState(); refreshUI(); };
     chkPickMeat.onchange = () => { state.pickMeat = chkPickMeat.checked; saveState(); refreshUI(); };
     chkPickMagnet.onchange = () => { state.pickMagnet = chkPickMagnet.checked; saveState(); refreshUI(); };
@@ -2960,9 +3274,18 @@
     openSaverBtn.onclick = openSaver;
     document.getElementById("ro-ap-banner-saver").onclick = openSaver;
 
-    replayNowBtn.onclick = () => {
+    const doQuickReplay = () => {
       closeModal();
       triggerReplayNow();
+    };
+    replayNowBtn.onclick = doQuickReplay;
+    document.getElementById("ro-ap-quick-replay").onclick = doQuickReplay;
+    document.getElementById("ro-ap-single-test").onclick = () => {
+      state.maxRuns = 1;
+      state.popupPick = true;
+      setEnabled(true, false);
+      showToast(tl("🧪 已啟動單次測試（1 場＋彈窗再自動選）", "🧪 Single test started (1 run + popup)", "🧪 単発テスト開始（1回＋ポップアップ）"));
+      refreshUI();
     };
 
     document.getElementById("ro-ap-dlog-copy").onclick = async () => {
