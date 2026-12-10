@@ -2039,7 +2039,8 @@
   }
 
   function renderNewsBox() {
-    setText("ro-ap-sec-news", tl("📜 版本更新內容", "📜 Changelog", "📜 更新履歴"));
+    const secNews = document.getElementById("ro-ap-sec-news");
+    if (secNews) secNews.textContent = tl("📜 版本更新內容", "📜 Changelog", "📜 更新履歴");
     if (!newsTabsEl || !newsBodyEl) return;
     newsTabsEl.innerHTML = "";
     AUTOPLAY_CHANGELOG.forEach((entry, idx) => {
