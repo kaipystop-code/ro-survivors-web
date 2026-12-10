@@ -152,6 +152,24 @@
     );
   }
 
+  const PROMO_TO_BASE = {
+    knight: "swordsman",
+    crusader: "swordsman",
+    wizard: "mage",
+    sage: "mage",
+    hunter: "archer",
+    bard: "archer",
+    dancer: "archer",
+    priest: "acolyte",
+    monk: "acolyte",
+    assassin: "thief",
+    rogue: "thief",
+    blacksmith: "merchant",
+    alchemist: "merchant",
+    star_gladiator: "taekwon",
+    soul_linker: "taekwon",
+  };
+
   function loadState() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
@@ -160,7 +178,12 @@
       const scripts = {};
       if (p.classScripts && typeof p.classScripts === "object") {
         for (const [cid, val] of Object.entries(p.classScripts)) {
-          if (typeof cid === "string" && cid) scripts[cid] = sanitizeScript(val);
+          if (typeof cid !== "string" || !cid) continue;
+          const clean = sanitizeScript(val);
+          const targetId = PROMO_TO_BASE[cid] || cid;
+          if (!scripts[targetId] || (!hasScriptConfig(scripts[targetId]) && hasScriptConfig(clean))) {
+            scripts[targetId] = clean;
+          }
         }
       }
       return {
@@ -283,6 +306,7 @@
       items: [
         ["新增", "加入「選牌決策日誌」，每次升級、寶箱與神明選牌都會記錄候選卡、放逐、單抽、全抽與最終結果，並支援一鍵複製。", "Added Pick Decision Log recording candidates, banish, single/all rerolls, and final picks with one-click copy.", "選択ログを追加。候補・追放・単発/全体リロール・最終結果を記録しコピー可能に。"],
         ["新增", "新增「彈窗再自動選」模式，先顯示遊戲原本選卡視窗約 0.8 秒後再依腳本選取，方便確認過程。", "Added Popup Then Auto-Pick mode (~0.8s preview before auto-picking).", "ポップアップ後に自動選択モードを追加（約0.8秒表示後に選択）。"],
+        ["修正", "修正二轉職業（如巫師、刺客）在大廳設定與進關卡戰鬥職業代碼不一致、導致多出空白頁籤且腳本未套用的問題，並自動遷移舊設定。", "Fixed 2nd-job class ID mismatch between lobby script editor and active battle (auto-migrates existing 2nd-job scripts to base class IDs).", "2次職（ウィザード等）のロビー設定と戦闘中クラスIDの不一致を修正し、既存スクリプトを自動移行。"],
         ["新增", "自動掛機面板上方加入版本標示與更新公告欄，方便確認手機是否已更新到最新版本。", "Added version badge and changelog panel at the top of Auto-Loop.", "パネル上部にバージョン表示と更新履歴欄を追加。"],
       ],
     },
@@ -389,10 +413,12 @@
 
   // ==================== Smart Skill & Chest Picker (Item 4) ====================
   function getClassScript(classId) {
-    if (!classId || !state.classScripts[classId]) {
-      return sanitizeScript(null);
-    }
-    return state.classScripts[classId];
+    if (!classId) return sanitizeScript(null);
+    const direct = state.classScripts[classId];
+    if (direct && hasScriptConfig(direct)) return direct;
+    const baseId = PROMO_TO_BASE[classId];
+    if (baseId && state.classScripts[baseId]) return state.classScripts[baseId];
+    return direct || sanitizeScript(null);
   }
 
   function setClassScript(classId, script) {
