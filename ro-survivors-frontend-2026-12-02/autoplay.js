@@ -34,6 +34,7 @@
     autoBell: true,
     autoDodge: true,
     crowdEscape: "urgent",
+    autoT3Totem: "nearest",
     autoPickup: true,
     pickMeat: true,
     pickMagnet: true,
@@ -218,6 +219,7 @@
         autoBell: p.autoBell !== undefined ? Boolean(p.autoBell) : true,
         autoDodge: p.autoDodge !== undefined ? Boolean(p.autoDodge) : true,
         crowdEscape: ["off", "urgent", "active"].includes(p.crowdEscape) ? p.crowdEscape : "urgent",
+        autoT3Totem: ["off", "nearest", "totem", "caster"].includes(p.autoT3Totem) ? p.autoT3Totem : "nearest",
         autoPickup: p.autoPickup !== undefined ? Boolean(p.autoPickup) : true,
         pickMeat: p.pickMeat !== undefined ? Boolean(p.pickMeat) : true,
         pickMagnet: p.pickMagnet !== undefined ? Boolean(p.pickMagnet) : true,
@@ -329,6 +331,13 @@
   }
 
   const AUTOPLAY_CHANGELOG = [
+    {
+      ver: "v2.6",
+      date: "2026-12-11",
+      items: [
+        ["新增", "新增「🗿 自動拆薩滿圖騰／殺薩滿」（支援最近優先／圖騰優先／薩滿優先），導航至 200px 內即停步輸出，並於趕路時自動繞開紅區與厚怪。", "Added T3 Shaman Totem & Caster auto-targeting (Nearest / Totem First / Shaman First) with 12-direction telegraph & crowd detour.", "T3シャーマントーテム／シャーマン自動処理（近い順・トーテム優先・シャーマン優先）を追加し、移動中の赤範囲と敵群を回避します。"],
+      ],
+    },
     {
       ver: "v2.5",
       date: "2026-12-10",
@@ -1068,7 +1077,7 @@
       moveStatusText = "";
       return;
     }
-    if (!state.autoBell && !state.autoDodge && state.crowdEscape === "off" && !state.autoPickup) {
+    if (!state.autoBell && !state.autoDodge && state.crowdEscape === "off" && state.autoT3Totem === "off" && !state.autoPickup) {
       moveStatusText = "";
       return;
     }
@@ -1277,7 +1286,83 @@
       }
     }
 
-    // Priority 4..6: Meat (HP < 80%) > Magnet > Affordable Chest (pause if inside telegraph)
+    // Priority 4: T3 Shaman Totems & Casters
+    if (state.autoT3Totem !== "off" && game.t3) {
+      const totems = Array.isArray(game.t3.totems)
+        ? game.t3.totems.map((t) => t && t.e).filter((e) => e && !e.dead && !e.removed)
+        : [];
+      const casters = Array.isArray(game.t3.casters)
+        ? game.t3.casters.filter((c) => c && !c.dead && !c.removed)
+        : [];
+
+      const pickClosest = (arr, kind) => {
+        let best = null, bd = Infinity;
+        for (const u of arr) {
+          const d = Math.hypot(u.x - px, u.y - py);
+          if (d < bd) { bd = d; best = { u, d, kind }; }
+        }
+        return best;
+      };
+
+      const bestTotem = pickClosest(totems, "totem");
+      const bestCaster = pickClosest(casters, "caster");
+      let target = null;
+      if (state.autoT3Totem === "totem") target = bestTotem || bestCaster;
+      else if (state.autoT3Totem === "caster") target = bestCaster || bestTotem;
+      else {
+        if (bestTotem && bestCaster) target = bestTotem.d <= bestCaster.d ? bestTotem : bestCaster;
+        else target = bestTotem || bestCaster;
+      }
+
+      if (target) {
+        if (target.d <= 200) {
+          moveStatusText = target.kind === "totem"
+            ? tl("🗿 輸出薩滿圖騰中", "🗿 Attacking totem", "🗿 トーテム攻撃中")
+            : tl("🗿 輸出薩滿中", "🗿 Attacking shaman", "🗿 シャーマン攻撃中");
+          game.movePath = null;
+          lastMoveTarget = null;
+          return;
+        }
+        // 12-direction detour scoring to avoid telegraphs & dense crowds on the way
+        let bestPt = null, bestSc = -Infinity;
+        const stepDist = Math.min(160, Math.max(80, target.d - 160));
+        for (let i = 0; i < 12; i++) {
+          const ang = (i * Math.PI * 2) / 12;
+          const tx = px + Math.cos(ang) * stepDist;
+          const ty = py + Math.sin(ang) * stepDist;
+          if (!isWalkablePt(tx, ty)) continue;
+          if (state.autoDodge && activeTelegraphs.length > 0 && inDangerZone(tx, ty)) continue;
+          const distAfter = Math.hypot(target.u.x - tx, target.u.y - ty);
+          let crowdPen = 0;
+          if (Array.isArray(game.enemies)) {
+            for (const en of game.enemies) {
+              if (!en || en.dead || en.removed) continue;
+              const ed = Math.hypot(en.x - tx, en.y - ty);
+              if (ed < 110) crowdPen += (110 - ed) * 2.5;
+            }
+          }
+          let sc = (target.d - distAfter) * 3 - crowdPen;
+          if (lastEscapeDir !== null) {
+            const diff = Math.abs(Math.atan2(Math.sin(ang - lastEscapeDir), Math.cos(ang - lastEscapeDir)));
+            sc += (Math.PI - diff) * 12;
+          }
+          if (sc > bestSc) {
+            bestSc = sc;
+            bestPt = { x: tx, y: ty, ang };
+          }
+        }
+        if (bestPt) {
+          lastEscapeDir = bestPt.ang;
+          moveStatusText = target.kind === "totem"
+            ? tl("🗿 前往拆薩滿圖騰", "🗿 Moving to totem", "🗿 トーテムへ移動")
+            : tl("🗿 前往擊殺薩滿", "🗿 Moving to shaman", "🗿 シャーマンへ移動");
+          moveToSafe(bestPt.x, bestPt.y);
+          return;
+        }
+      }
+    }
+
+    // Priority 5..7: Meat (HP < 80%) > Magnet > Affordable Chest (pause if inside telegraph)
     if (state.autoPickup && Array.isArray(game.pickups) && game.pickups.length > 0) {
       const hpRatio = game.stats?.maxHp ? (Number(game.hp) || 0) / Number(game.stats.maxHp) : 1;
       const needMeat = state.pickMeat && hpRatio < 0.8;
@@ -1726,6 +1811,7 @@
   let scriptMsgEl = null;
   let posGrid = null;
   let crowdGrid = null;
+  let t3Grid = null;
   let asScopeGrid = null;
   let chkAutoDodge = null;
   let chkAutoSellEn = null;
@@ -2470,7 +2556,7 @@
     if (fabLabel) {
       fabLabel.textContent = state.fabIconOnly ? "🔁" : tl("🔁 自動重開", "🔁 Auto-Loop", "🔁 自動周回");
     }
-    setText("ro-ap-title", tl("🔁 自動掛機 v2.5（獨立模組）", "🔁 Auto-Loop v2.5", "🔁 自動周回 v2.5（独立）"));
+    setText("ro-ap-title", tl("🔁 自動掛機 v2.6（獨立模組）", "🔁 Auto-Loop v2.6", "🔁 自動周回 v2.6（独立）"));
     renderNewsBox();
     setText("ro-ap-sec-loop", tl("循環重開與停損規則", "Loop & Stop-Loss Rules", "自動再出撃・停止ルール"));
     setText("ro-ap-sec-move", tl("精簡撿物與月夜貓躲鐘", "Pickup & Moonlight Bell", "回収・月夜猫安全圏"));
@@ -2506,6 +2592,7 @@
     setChkLabel("ro-ap-autododge", tl("<b>🔴 頭目警示區（紅圈／紅線／扇形）自動閃避</b>", "<b>🔴 Auto-Dodge Boss Telegraph Zones</b>", "<b>🔴 ボス警告エリア自動回避</b>"));
     setChkLabel("ro-ap-autosell-en", tl("<b>啟用結算自動賣裝</b>（每場結束時依下方品質自動清理）", "<b>Enable End-of-Run Auto-Sell</b>", "<b>終了時自動売却を有効化</b>"));
     setText("ro-ap-lbl-crowd", tl("👾 密集怪群突圍走位：", "👾 Crowd Escape:", "👾 敵群回避移動："));
+    setText("ro-ap-lbl-t3", tl("🗿 自動拆薩滿圖騰／殺薩滿：", "🗿 T3 Totem / Shaman:", "🗿 T3トーテム／シャーマン："));
     setText("ro-ap-sec-autosell", tl("🧹 結算自動賣低階裝備", "🧹 End-of-Run Auto-Sell", "🧹 終了時自動売却"));
     setText("ro-ap-quick-replay", tl("🔁 重開上一關", "🔁 Replay", "🔁 再出撃"));
     setText("ro-ap-single-test", tl("🧪 單次測試", "🧪 1x Test", "🧪 単発テスト"));
@@ -2523,6 +2610,10 @@
     if (crowdGrid) {
       const cn = { off: ["關閉", "Off", "OFF"], urgent: ["危急防圍毆", "Urgent", "ピンチ時"], active: ["積極走位", "Active", "積極的"] };
       for (const b of crowdGrid.querySelectorAll("button")) if (cn[b.dataset.val]) b.textContent = tl(...cn[b.dataset.val]);
+    }
+    if (t3Grid) {
+      const tn = { off: ["關閉", "Off", "OFF"], nearest: ["最近優先", "Nearest", "近い順"], totem: ["圖騰優先", "Totem First", "トーテム優先"], caster: ["薩滿優先", "Shaman First", "シャーマン優先"] };
+      for (const b of t3Grid.querySelectorAll("button")) if (tn[b.dataset.val]) b.textContent = tl(...tn[b.dataset.val]);
     }
     if (asScopeGrid) {
       const sn = { new: ["僅賣本場新掉落", "New Drops Only", "今回ドロップのみ"], all: ["全背包掃描", "Full Inventory", "全所持品"] };
@@ -2615,6 +2706,7 @@
     setActiveGrid(stratGrid, state.pickStrategy);
     setActiveGrid(posGrid, state.fabPos);
     setActiveGrid(crowdGrid, state.crowdEscape);
+    setActiveGrid(t3Grid, state.autoT3Totem);
     setActiveGrid(asScopeGrid, state.autoSellScope);
 
     if (chkAutoPick) chkAutoPick.checked = state.autoPick;
@@ -3016,7 +3108,7 @@
     modalEl.innerHTML = `
       <div id="ro-ap-panel">
         <div class="ro-ap-head">
-          <div class="ro-ap-title" id="ro-ap-title">🔁 自動掛機 v2.5（獨立模組）</div>
+          <div class="ro-ap-title" id="ro-ap-title">🔁 自動掛機 v2.6（獨立模組）</div>
           <button type="button" class="ro-ap-close" id="ro-ap-close">✕</button>
         </div>
 
@@ -3058,6 +3150,8 @@
           <label class="ro-ap-chk"><input type="checkbox" id="ro-ap-autododge" /><span></span></label>
           <div class="ro-ap-sub-lbl" id="ro-ap-lbl-crowd">👾 密集怪群突圍走位：</div>
           <div class="ro-ap-grid" id="ro-ap-crowd-grid" style="margin-bottom:8px;"></div>
+          <div class="ro-ap-sub-lbl" id="ro-ap-lbl-t3">🗿 自動拆薩滿圖騰／殺薩滿：</div>
+          <div class="ro-ap-grid" id="ro-ap-t3-grid" style="margin-bottom:8px;"></div>
           <label class="ro-ap-chk"><input type="checkbox" id="ro-ap-autobell" /><span></span></label>
           <label class="ro-ap-chk"><input type="checkbox" id="ro-ap-autopickup" /><span></span></label>
           <div class="ro-ap-sub-chks">
@@ -3177,6 +3271,7 @@
     scriptMsgEl = document.getElementById("ro-ap-script-msg");
     posGrid = document.getElementById("ro-ap-pos-grid");
     crowdGrid = document.getElementById("ro-ap-crowd-grid");
+    t3Grid = document.getElementById("ro-ap-t3-grid");
     asScopeGrid = document.getElementById("ro-ap-as-scope-grid");
     chkAutoDodge = document.getElementById("ro-ap-autododge");
     chkAutoSellEn = document.getElementById("ro-ap-autosell-en");
@@ -3222,6 +3317,7 @@
     buildButtons(stratGrid, ["vanilla", "balanced", "dps", "survive"], (v) => { state.pickStrategy = v; });
     buildButtons(posGrid, ["bl", "br2", "br", "tr", "tl", "tc"], (v) => { state.fabPos = v; });
     buildButtons(crowdGrid, ["off", "urgent", "active"], (v) => { state.crowdEscape = v; });
+    buildButtons(t3Grid, ["off", "nearest", "totem", "caster"], (v) => { state.autoT3Totem = v; });
     buildButtons(asScopeGrid, ["new", "all"], (v) => { state.autoSellScope = v; });
 
     let activeApTab = "loop";
