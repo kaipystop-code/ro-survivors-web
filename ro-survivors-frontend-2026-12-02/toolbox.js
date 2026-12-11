@@ -28,6 +28,7 @@
     showPickupRing: false,
     showAttackRing: false,
     seenChangelogVer: "",
+    replaceSmith: false,
   };
 
   const FAB_ICONS = ["⚙️", "🧰", "🛠️", "⚡", "🍀"];
@@ -795,7 +796,323 @@
     openEnchanter(ctx) {
       openEnchanterModal(ctx);
     },
+    shouldReplaceSmith() {
+      return Boolean(state.replaceSmith);
+    },
+    openSmith() {
+      openSmithModal();
+    },
   };
+
+  function openSmithModal() {
+    const old = document.getElementById("ro-smith-modal");
+    if (old) old.remove();
+
+    const bridge = window.__roSmithBridge;
+    if (!bridge || typeof bridge.getContext !== "function") {
+      alert(tl("請先進入普隆德拉大廳後再開啟強化版衝裝視窗。", "Enter Prontera lobby first to open Enhanced Refine.", "プロンテラに入ってから強化版精錬を開いてください。"));
+      return;
+    }
+
+    if (!document.getElementById("ro-smith-style")) {
+      const st = document.createElement("style");
+      st.id = "ro-smith-style";
+      st.textContent = `
+        #ro-smith-modal {
+          position: fixed; inset: 0; z-index: 100001;
+          background: rgba(5, 8, 16, 0.78);
+          display: flex; align-items: center; justify-content: center;
+          padding: 12px; font-family: system-ui, -apple-system, "Noto Sans TC", sans-serif; color: #eef3ff;
+        }
+        #ro-smith-box {
+          width: min(820px, 100%); max-height: 90vh; overflow: hidden;
+          background: #141a2b; border: 1px solid rgba(255, 198, 107, 0.45);
+          border-radius: 14px; display: flex; flex-direction: column;
+          box-shadow: 0 20px 56px rgba(0, 0, 0, 0.72);
+        }
+        .ro-sm-head {
+          display: flex; justify-content: space-between; align-items: center;
+          padding: 11px 14px; border-bottom: 1px solid rgba(255,255,255,0.1);
+          background: rgba(255,198,107,0.08); gap: 8px;
+        }
+        .ro-sm-body {
+          display: grid; grid-template-columns: 1.15fr 1fr; gap: 12px;
+          padding: 12px; overflow-y: auto; flex: 1; min-height: 0;
+        }
+        @media (max-width: 680px) { .ro-sm-body { grid-template-columns: 1fr; } }
+        .ro-sm-filters {
+          display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px;
+          padding: 8px; border-radius: 9px; background: rgba(255,255,255,0.04);
+          border: 1px solid rgba(255,255,255,0.08);
+        }
+        .ro-sm-fgrid { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+        .ro-sm-flbl { font-size: 11px; color: #9eb5e8; min-width: 34px; font-weight: 700; }
+        .ro-sm-fbtn {
+          padding: 3px 7px; border-radius: 6px; font-size: 11px; cursor: pointer;
+          border: 1px solid rgba(164,194,255,0.25); background: rgba(255,255,255,0.06); color: #dce8ff;
+        }
+        .ro-sm-fbtn.active {
+          background: rgba(255,198,107,0.28); border-color: rgba(255,211,105,0.85); color: #ffe7a3; font-weight: 700;
+        }
+        .ro-sm-list {
+          display: flex; flex-direction: column; gap: 6px; max-height: 52vh; overflow-y: auto;
+        }
+        .ro-sm-item {
+          text-align: left; padding: 8px 9px; border-radius: 9px; cursor: pointer;
+          border: 1px solid rgba(255,255,255,0.12); background: rgba(255,255,255,0.04); color: #eef3ff;
+        }
+        .ro-sm-item.active {
+          border-color: rgba(255, 211, 105, 0.9); background: rgba(255, 198, 107, 0.14);
+        }
+        .ro-sm-tbadge {
+          display: inline-block; padding: 1px 5px; border-radius: 4px; font-size: 10px; font-weight: 800; margin-right: 4px;
+        }
+        .ro-sm-t1 { background: rgba(130, 175, 255, 0.25); color: #9fc5ff; }
+        .ro-sm-t2 { background: rgba(185, 130, 255, 0.25); color: #d8adff; }
+        .ro-sm-t3 { background: rgba(255, 195, 90, 0.28); color: #ffd97d; }
+        .ro-sm-panel {
+          border: 1px solid rgba(255,255,255,0.1); border-radius: 10px; padding: 12px;
+          background: rgba(0,0,0,0.24); display: flex; flex-direction: column; gap: 8px;
+        }
+        .ro-sm-go {
+          padding: 10px 12px; border-radius: 9px; border: 1px solid rgba(255,198,107,0.7);
+          background: linear-gradient(135deg, rgba(255,180,64,0.38), rgba(235,120,55,0.38));
+          color: #fff3d6; font-size: 14px; font-weight: 800; cursor: pointer;
+        }
+        .ro-sm-go:disabled { opacity: 0.4; cursor: not-allowed; }
+      `;
+      document.head.appendChild(st);
+    }
+
+    const modal = document.createElement("div");
+    modal.id = "ro-smith-modal";
+    modal.innerHTML = `
+      <div id="ro-smith-box">
+        <div class="ro-sm-head">
+          <div style="font-size:15px;font-weight:800;color:#ffe39b;">🔨 ${tl("強化版衝裝（精煉）視窗", "Enhanced Refine (Smith)", "強化版精錬ウィンドウ")}</div>
+          <button type="button" id="ro-sm-close" style="background:rgba(255,255,255,0.1);border:0;color:#fff;padding:4px 10px;border-radius:7px;cursor:pointer;">✕</button>
+        </div>
+        <div class="ro-sm-body">
+          <div>
+            <div class="ro-sm-filters" id="ro-sm-filters"></div>
+            <div class="ro-sm-list" id="ro-sm-list"></div>
+          </div>
+          <div class="ro-sm-panel" id="ro-sm-detail"></div>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+
+    const closeModal = () => modal.remove();
+    modal.querySelector("#ro-sm-close").onclick = closeModal;
+    modal.onclick = (e) => { if (e.target === modal) closeModal(); };
+
+    let fQual = "all"; // all | leg1 | leg2 | leg3 | relic
+    let fSkill = "all"; // all | swordsman | thief | mage | archer | acolyte | merchant | basic
+    let fStat = "all"; // all | str | agi | vit | int | dex | luk
+    let fSlot = "all"; // all | weapon | armor
+    let fWearableOnly = false;
+    let selectedUid = null;
+    let lastMsg = "";
+    let lastMsgOk = true;
+
+    const JOB_NAMES = {
+      swordsman: tl("劍士", "Swordsman", "剣士"),
+      thief: tl("盜賊", "Thief", "シーフ"),
+      mage: tl("法師", "Mage", "マジシャン"),
+      archer: tl("弓手", "Archer", "アーチャー"),
+      acolyte: tl("服事", "Acolyte", "アコライト"),
+      merchant: tl("商人", "Merchant", "マーチャント"),
+      basic: tl("通用", "Basic/All", "汎用"),
+    };
+    const QUAL_COLORS = ["#cfd7e6", "#8fd98f", "#7ab8ff", "#d49cff", "#ffcf6e", "#ff8a75"];
+
+    const renderFilters = () => {
+      const fEl = modal.querySelector("#ro-sm-filters");
+      fEl.innerHTML = "";
+      const mkRow = (label, opts, cur, onPick) => {
+        const row = document.createElement("div");
+        row.className = "ro-sm-fgrid";
+        const lb = document.createElement("span");
+        lb.className = "ro-sm-flbl";
+        lb.textContent = label;
+        row.appendChild(lb);
+        for (const [val, txt] of opts) {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = `ro-sm-fbtn${cur === val ? " active" : ""}`;
+          b.textContent = txt;
+          b.onclick = () => { onPick(val); renderAll(); };
+          row.appendChild(b);
+        }
+        fEl.appendChild(row);
+      };
+      mkRow(tl("品質", "Qual", "品質"), [
+        ["all", tl("全部", "All", "全て")],
+        ["leg1", tl("傳說T1", "Leg T1", "伝説T1")],
+        ["leg2", tl("傳說T2", "Leg T2", "伝説T2")],
+        ["leg3", tl("傳說T3", "Leg T3", "伝説T3")],
+        ["relic", tl("神器", "Relic", "神器")],
+      ], fQual, (v) => { fQual = v; });
+      mkRow(tl("技能", "Skill", "スキル"), [
+        ["all", tl("全部", "All", "全て")],
+        ["swordsman", JOB_NAMES.swordsman],
+        ["thief", JOB_NAMES.thief],
+        ["mage", JOB_NAMES.mage],
+        ["archer", JOB_NAMES.archer],
+        ["acolyte", JOB_NAMES.acolyte],
+        ["merchant", JOB_NAMES.merchant],
+        ["basic", JOB_NAMES.basic],
+      ], fSkill, (v) => { fSkill = v; });
+      mkRow(tl("數值", "Stat", "ステ"), [
+        ["all", tl("全部", "All", "全て")],
+        ["str", "S"], ["agi", "A"], ["vit", "V"], ["int", "I"], ["dex", "D"], ["luk", "L"],
+      ], fStat, (v) => { fStat = v; });
+      mkRow(tl("部位", "Slot", "部位"), [
+        ["all", tl("全部", "All", "全て")],
+        ["weapon", tl("武器", "Weapon", "武器")],
+        ["armor", tl("防具", "Armor", "防具")],
+      ], fSlot, (v) => { fSlot = v; });
+
+      const wChkRow = document.createElement("label");
+      wChkRow.style.cssText = "display:flex;align-items:center;gap:5px;font-size:11.5px;color:#ffe39b;cursor:pointer;margin-top:2px;";
+      const wChk = document.createElement("input");
+      wChk.type = "checkbox";
+      wChk.checked = fWearableOnly;
+      wChk.onchange = () => { fWearableOnly = wChk.checked; renderAll(); };
+      const wSp = document.createElement("span");
+      wSp.textContent = tl("只看目前角色可穿", "Wearable by current char only", "現キャラが装備可能なもののみ");
+      wChkRow.appendChild(wChk);
+      wChkRow.appendChild(wSp);
+      fEl.appendChild(wChkRow);
+    };
+
+    const renderAll = () => {
+      renderFilters();
+      const ctx = bridge.getContext();
+      const ch = ctx?.char;
+      const acc = ctx?.account;
+      const listEl = modal.querySelector("#ro-sm-list");
+      const detEl = modal.querySelector("#ro-sm-detail");
+      if (!ch || !Array.isArray(ch.inventory)) {
+        listEl.innerHTML = `<div style="color:#9aa8c7;font-size:12px;">${tl("無法讀取角色背包。", "Cannot read inventory.", "所持品を読み込めません。")}</div>`;
+        detEl.innerHTML = "";
+        return;
+      }
+
+      const rawItems = ch.inventory.filter((it) => bridge.isRefinable(it)).map((it) => ({ it, meta: bridge.getMeta(it) }));
+      const filtered = rawItems.filter(({ it, meta }) => {
+        const q = it.quality ?? 0;
+        const t = meta.tier || 1;
+        if (fQual === "leg1" && !(q === 4 && t === 1)) return false;
+        if (fQual === "leg2" && !(q === 4 && t === 2)) return false;
+        if (fQual === "leg3" && !(q === 4 && t === 3)) return false;
+        if (fQual === "relic" && q < 5) return false;
+        if (fSkill !== "all" && meta.skillJobGroup !== fSkill) return false;
+        if (fStat !== "all" && meta.primaryStat !== fStat) return false;
+        if (fSlot === "weapon" && meta.slotKind !== "weapon") return false;
+        if (fSlot === "armor" && meta.slotKind === "weapon") return false;
+        if (fWearableOnly && !meta.wearable) return false;
+        return true;
+      }).sort((a, b) => (a.meta.equipped === b.meta.equipped ? (b.meta.gs - a.meta.gs) : (a.meta.equipped ? -1 : 1)));
+
+      if (!selectedUid || !filtered.some((x) => x.it.uid === selectedUid)) {
+        selectedUid = filtered[0]?.it.uid || null;
+      }
+
+      listEl.innerHTML = "";
+      if (!filtered.length) {
+        listEl.innerHTML = `<div style="color:#9aa8c7;font-size:12px;padding:8px;">${tl("沒有符合篩選條件的可精煉裝備。", "No matching refinable gear.", "条件に一致する精錬可能な装備がありません。")}</div>`;
+      } else {
+        for (const { it, meta } of filtered) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = `ro-sm-item${it.uid === selectedUid ? " active" : ""}`;
+          const tCls = meta.tier >= 3 ? "ro-sm-t3" : meta.tier === 2 ? "ro-sm-t2" : "ro-sm-t1";
+          const jobsTxt = (!meta.allowedJobs || !meta.allowedJobs.length)
+            ? tl("全職共用", "All Jobs", "全職共用")
+            : meta.allowedJobs.map((j) => JOB_NAMES[j] || j).join("/");
+          const cardLen = Array.isArray(it.cards) ? it.cards.length : 0;
+          const cardUsed = Array.isArray(it.cards) ? it.cards.filter(Boolean).length : 0;
+          const cardDots = cardLen ? ` <span style="color:#ffd97d;">${"◆".repeat(cardUsed)}${"◇".repeat(cardLen - cardUsed)}</span>` : "";
+          const skLine = meta.skillAffix
+            ? `<div style="font-size:11px;color:#9ed0ff;margin-top:2px;">[${JOB_NAMES[meta.skillJobGroup] || meta.skillJobGroup}] ${meta.skillAffix.label} +${Math.round((Number(meta.skillAffix.value) || 0) * 100)}%</div>`
+            : "";
+          btn.innerHTML = `
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;">
+              <div><span class="ro-sm-tbadge ${tCls}">T${meta.tier}</span><b style="color:${QUAL_COLORS[Math.min(5, it.quality ?? 0)]};font-size:12.5px;">${meta.name}</b>${cardDots}</div>
+              <span style="font-size:11px;color:#ffd573;">GS ${Math.round(meta.gs || 0)}</span>
+            </div>
+            <div style="font-size:11px;color:#a8b8da;margin-top:2px;display:flex;gap:6px;flex-wrap:wrap;">
+              <span>${jobsTxt}</span>
+              ${!meta.wearable ? `<span style="color:#8f96a8;">(${tl("不可穿", "Unwearable", "装備不可")})</span>` : ""}
+              ${meta.equipped ? `<span style="color:#7ee2a8;font-weight:700;">[${tl("裝備中", "Equipped", "装備中")}]</span>` : ""}
+            </div>
+            ${skLine}
+          `;
+          btn.onclick = () => { selectedUid = it.uid; lastMsg = ""; renderAll(); };
+          listEl.appendChild(btn);
+        }
+      }
+
+      const sel = filtered.find((x) => x.it.uid === selectedUid);
+      if (!sel) {
+        detEl.innerHTML = `<div style="color:#9aa8c7;font-size:12.5px;">${tl("請從左側選擇一件裝備進行精煉。", "Select an item on the left to refine.", "左側から装備を選択してください。")}</div>`;
+        return;
+      }
+      const { it, meta } = sel;
+      const rf = it.refine ?? 0;
+      const isMax = rf >= ctx.maxRefine;
+      const oreStock = Number(acc?.materials?.[meta.oreId] || 0);
+      const jobsTxt = (!meta.allowedJobs || !meta.allowedJobs.length)
+        ? tl("全職共用", "All Jobs", "全職共用")
+        : meta.allowedJobs.map((j) => JOB_NAMES[j] || j).join(" / ");
+      const statCmp = [
+        (meta.statsNow.atk || meta.statsNext.atk) ? `ATK: ${meta.statsNow.atk} → <b style="color:#7ee2a8;">${meta.statsNext.atk}</b>` : "",
+        (meta.statsNow.matk || meta.statsNext.matk) ? `MATK: ${meta.statsNow.matk} → <b style="color:#7ee2a8;">${meta.statsNext.matk}</b>` : "",
+        (meta.statsNow.def || meta.statsNext.def) ? `DEF: ${meta.statsNow.def} → <b style="color:#7ee2a8;">${meta.statsNext.def}</b>` : "",
+      ].filter(Boolean).join(" · ");
+      const dangerWarn = !isMax && rf >= ctx.safeRefine
+        ? `<div style="background:rgba(255,100,90,0.16);border:1px solid rgba(255,115,105,0.5);border-radius:7px;padding:6px 8px;font-size:11.5px;color:#ffb4ad;">⚠️ ${tl(`已超過安全精煉 (+${ctx.safeRefine})，失敗將損毀裝備！`, `Above safe limit (+${ctx.safeRefine}): failure destroys the item!`, `安全上限(+${ctx.safeRefine})超過：失敗すると装備が消滅します！`)}</div>`
+        : "";
+
+      detEl.innerHTML = `
+        <div style="font-size:15px;font-weight:800;color:${QUAL_COLORS[Math.min(5, it.quality ?? 0)]};">${meta.name}</div>
+        <div style="font-size:12px;color:#b8c6e6;">T${meta.tier} · ${jobsTxt}${!meta.wearable ? ` · <span style="color:#ff9a92;">${tl("目前角色不可穿", "Cannot wear", "装備不可")}</span>` : ""}</div>
+        ${meta.skillAffix ? `<div style="font-size:12px;color:#9ed0ff;">[${JOB_NAMES[meta.skillJobGroup] || meta.skillJobGroup}] ${meta.skillAffix.label} +${Math.round((Number(meta.skillAffix.value) || 0) * 100)}%</div>` : ""}
+        <div style="font-size:12px;background:rgba(255,255,255,0.05);padding:7px 9px;border-radius:8px;">
+          ${isMax ? tl("已達最高精煉等級", "Max refine reached", "最大精錬値に到達") : `${tl("精煉進度", "Refine", "精錬")}: <b>+${rf} → +${rf + 1}</b> · ${tl("成功率", "Success", "成功率")}: <b style="color:#ffe39b;">${meta.rateNext}%</b> (${tl("安全上限", "Safe", "安全")} +${ctx.safeRefine})`}
+          ${statCmp ? `<div style="margin-top:4px;">${statCmp}</div>` : ""}
+        </div>
+        ${!isMax ? `<div style="font-size:12px;color:#dce8ff;">${tl("所需礦石", "Required Ore", "必要鉱石")}: <b>${meta.oreName}</b> ×1 (${tl("庫存", "Stock", "所持")}: <b style="color:${oreStock > 0 ? "#7ee2a8" : "#ff9a92"};">${oreStock}</b>)</div>` : ""}
+        ${dangerWarn}
+        <button type="button" class="ro-sm-go" id="ro-sm-go" ${(isMax || oreStock <= 0) ? "disabled" : ""}>
+          ${isMax ? tl("已滿級", "Maxed", "最大") : tl(`🔨 精煉到 +${rf + 1}`, `🔨 Refine to +${rf + 1}`, `🔨 +${rf + 1}へ精錬`)}
+        </button>
+        ${lastMsg ? `<div style="font-size:12.5px;font-weight:700;color:${lastMsgOk ? "#7ee2a8" : "#ff9a92"};">${lastMsg}</div>` : ""}
+      `;
+
+      const goBtn = detEl.querySelector("#ro-sm-go");
+      if (goBtn) {
+        goBtn.onclick = () => {
+          const res = bridge.refine(it.uid);
+          if (res?.ok) {
+            lastMsgOk = true;
+            lastMsg = tl(`✅ 精煉成功！${res.name}`, `✅ Success! ${res.name}`, `✅ 精錬成功！${res.name}`);
+          } else if (res?.broken) {
+            lastMsgOk = false;
+            lastMsg = tl(`💥 精煉失敗，${res.oldName} 已損毀！`, `💥 Failed! ${res.oldName} broke.`, `💥 失敗し、${res.oldName} は破損しました。`);
+          } else {
+            lastMsgOk = false;
+            lastMsg = tl("礦石不足或無法精煉。", "Not enough ore or cannot refine.", "鉱石不足または精錬不可。");
+          }
+          renderAll();
+        };
+      }
+    };
+
+    renderAll();
+  }
 
   function openEnchanterModal(ctx) {
     const core = window.__roEnchanterCore;
@@ -1677,7 +1994,7 @@
     modal.innerHTML = `
       <div id="ro-tb-panel">
         <div class="ro-tb-head">
-          <div class="ro-tb-title">⚙️ 單機外掛工具箱 v1.26</div>
+          <div class="ro-tb-title">⚙️ 單機外掛工具箱 v1.27</div>
           <button class="ro-tb-close" id="ro-tb-close" type="button">✕</button>
         </div>
 
@@ -1798,6 +2115,15 @@
         </div>
 
         <div class="ro-tb-sec" data-tab="clean">
+          <h4><span id="ro-tb-sec-smith">🔨 強化版衝裝（精煉）</span></h4>
+          <button type="button" class="ro-tb-btn primary" id="ro-tb-open-smith" style="width:100%;margin-bottom:8px;">🔨 開啟強化版衝裝（精煉）視窗</button>
+          <label class="ro-tb-chk" style="margin:0;">
+            <input type="checkbox" id="ro-tb-replace-smith" />
+            <span id="ro-tb-replace-smith-lbl"><b>取代廣場鐵匠預設視窗</b>（與忽克連交談時直接開啟強化版）</span>
+          </label>
+        </div>
+
+        <div class="ro-tb-sec" data-tab="clean">
           <h4><span id="ro-tb-sec-clearnew">✨ 裝備標籤清理</span></h4>
           <button type="button" class="ro-tb-btn primary" id="ro-tb-clear-new" style="width:100%;">✨ 一鍵清除所有裝備「新」標籤</button>
         </div>
@@ -1848,6 +2174,13 @@
     document.body.appendChild(modal);
 
     const TOOLBOX_CHANGELOG = [
+      {
+        ver: "v1.27",
+        date: "2026-12-10",
+        items: [
+          ["新增", "新增「🔨 強化版衝裝（精煉）視窗」（支援品質／技能歸屬／數值前綴／部位／只看目前角色可穿 5 項篩選），並可選擇取代廣場鐵匠預設視窗。", "Added Enhanced Refine window with 5 filters (Quality, Skill Job, Primary Stat, Slot, Wearable Only) and optional plaza smith replacement.", "強化版精錬ウィンドウ（品質・スキル職業・主ステ・部位・装備可能フィルター対応）を追加し、広場の精錬NPC置換オプションも追加しました。"],
+        ],
+      },
       {
         ver: "v1.26",
         date: "2026-12-10",
@@ -2891,6 +3224,11 @@
         if (tabNames[tb.dataset.tab]) tb.textContent = tabNames[tb.dataset.tab];
       });
       document.getElementById("ro-tb-sec-sell").textContent = tl("🧹 一鍵賣裝（不渲染清單，避免 LAG）", "🧹 Batch Sell Gear (No DOM Lag)", "🧹 一括売却（軽量処理）");
+      document.getElementById("ro-tb-sec-smith").textContent = tl("🔨 強化版衝裝（精煉）", "🔨 Enhanced Refine", "🔨 強化版精錬");
+      document.getElementById("ro-tb-open-smith").textContent = tl("🔨 開啟強化版衝裝（精煉）視窗", "🔨 Open Enhanced Refine Window", "🔨 強化版精錬ウィンドウを開く");
+      document.getElementById("ro-tb-replace-smith-lbl").innerHTML = tl("<b>取代廣場鐵匠預設視窗</b>（與忽克連交談時直接開啟強化版）", "<b>Replace Plaza Smith UI</b> (opens enhanced window at Hollgrehenn)", "<b>広場の精錬NPCを強化版に置換</b>");
+      const repSmithChk = document.getElementById("ro-tb-replace-smith");
+      if (repSmithChk) repSmithChk.checked = Boolean(state.replaceSmith);
       document.getElementById("ro-tb-sec-clearnew").textContent = tl("✨ 裝備標籤清理", "✨ Gear Tag Cleanup", "✨ タグ整理");
       document.getElementById("ro-tb-sell-q0-lbl").textContent = tl("普通 (0)", "Common (0)", "一般 (0)");
       document.getElementById("ro-tb-sell-q1-lbl").textContent = tl("優良 (1)", "Uncommon (1)", "高級 (1)");
@@ -3047,6 +3385,18 @@
         )
       );
     };
+
+    document.getElementById("ro-tb-open-smith").onclick = () => {
+      closeModal();
+      openSmithModal();
+    };
+    const repSmithEl = document.getElementById("ro-tb-replace-smith");
+    if (repSmithEl) {
+      repSmithEl.onchange = () => {
+        state.replaceSmith = repSmithEl.checked;
+        saveState();
+      };
+    }
 
     document.getElementById("ro-tb-clear-new").onclick = () => {
       try {
