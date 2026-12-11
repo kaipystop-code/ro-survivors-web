@@ -915,6 +915,10 @@
     let selectedUid = null;
     let lastMsg = "";
     let lastMsgOk = true;
+    let pageLimit = 40;
+    let cachedCtx = null;
+    let cachedItems = null;
+    let dirtyCache = true;
 
     const JOB_NAMES = {
       swordsman: tl("劍士", "Swordsman", "剣士"),
@@ -942,7 +946,7 @@
           b.type = "button";
           b.className = `ro-sm-fbtn${cur === val ? " active" : ""}`;
           b.textContent = txt;
-          b.onclick = () => { onPick(val); renderAll(); };
+          b.onclick = () => { pageLimit = 40; onPick(val); renderAll(); };
           row.appendChild(b);
         }
         fEl.appendChild(row);
@@ -979,7 +983,7 @@
       const wChk = document.createElement("input");
       wChk.type = "checkbox";
       wChk.checked = fWearableOnly;
-      wChk.onchange = () => { fWearableOnly = wChk.checked; renderAll(); };
+      wChk.onchange = () => { pageLimit = 40; fWearableOnly = wChk.checked; renderAll(); };
       const wSp = document.createElement("span");
       wSp.textContent = tl("只看目前角色可穿", "Wearable by current char only", "現キャラが装備可能なもののみ");
       wChkRow.appendChild(wChk);
@@ -989,7 +993,14 @@
 
     const renderAll = () => {
       renderFilters();
-      const ctx = bridge.getContext();
+      if (dirtyCache || !cachedCtx || !cachedItems) {
+        cachedCtx = bridge.getContext();
+        cachedItems = typeof bridge.getRefinableItems === "function"
+          ? bridge.getRefinableItems()
+          : (cachedCtx?.char?.inventory || []).filter((it) => bridge.isRefinable(it)).map((it) => ({ it, meta: bridge.getMeta(it) }));
+        dirtyCache = false;
+      }
+      const ctx = cachedCtx;
       const ch = ctx?.char;
       const acc = ctx?.account;
       const listEl = modal.querySelector("#ro-sm-list");
@@ -1000,8 +1011,9 @@
         return;
       }
 
-      const rawItems = ch.inventory.filter((it) => bridge.isRefinable(it)).map((it) => ({ it, meta: bridge.getMeta(it) }));
-      const filtered = rawItems.filter(({ it, meta }) => {
+      const equippedItems = cachedItems.filter((x) => x.meta.equipped).sort((a, b) => b.meta.gs - a.meta.gs);
+      const filteredBag = cachedItems.filter(({ it, meta }) => {
+        if (meta.equipped) return false;
         const q = it.quality ?? 0;
         const t = meta.tier || 1;
         if (fQual === "leg1" && !(q === 4 && t === 1)) return false;
@@ -1014,48 +1026,77 @@
         if (fSlot === "armor" && meta.slotKind === "weapon") return false;
         if (fWearableOnly && !meta.wearable) return false;
         return true;
-      }).sort((a, b) => (a.meta.equipped === b.meta.equipped ? (b.meta.gs - a.meta.gs) : (a.meta.equipped ? -1 : 1)));
+      }).sort((a, b) => b.meta.gs - a.meta.gs);
 
-      if (!selectedUid || !filtered.some((x) => x.it.uid === selectedUid)) {
-        selectedUid = filtered[0]?.it.uid || null;
+      const allVisible = [...equippedItems, ...filteredBag];
+      if (!selectedUid || !allVisible.some((x) => x.it.uid === selectedUid)) {
+        selectedUid = allVisible[0]?.it.uid || null;
       }
 
+      const makeItemBtn = ({ it, meta }) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = `ro-sm-item${it.uid === selectedUid ? " active" : ""}`;
+        const tCls = meta.tier >= 3 ? "ro-sm-t3" : meta.tier === 2 ? "ro-sm-t2" : "ro-sm-t1";
+        const jobsTxt = (!meta.allowedJobs || !meta.allowedJobs.length)
+          ? tl("全職共用", "All Jobs", "全職共用")
+          : meta.allowedJobs.map((j) => JOB_NAMES[j] || j).join("/");
+        const cardLen = Array.isArray(it.cards) ? it.cards.length : 0;
+        const cardUsed = Array.isArray(it.cards) ? it.cards.filter(Boolean).length : 0;
+        const cardDots = cardLen ? ` <span style="color:#ffd97d;">${"◆".repeat(cardUsed)}${"◇".repeat(cardLen - cardUsed)}</span>` : "";
+        const skLine = meta.skillAffix
+          ? `<div style="font-size:11px;color:#9ed0ff;margin-top:2px;">[${JOB_NAMES[meta.skillJobGroup] || meta.skillJobGroup}] ${meta.skillAffix.label} +${Math.round((Number(meta.skillAffix.value) || 0) * 100)}%</div>`
+          : "";
+        btn.innerHTML = `
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;">
+            <div><span class="ro-sm-tbadge ${tCls}">T${meta.tier}</span><b style="color:${QUAL_COLORS[Math.min(5, it.quality ?? 0)]};font-size:12.5px;">${meta.name}</b>${cardDots}</div>
+            <span style="font-size:11px;color:#ffd573;">GS ${Math.round(meta.gs || 0)}</span>
+          </div>
+          <div style="font-size:11px;color:#a8b8da;margin-top:2px;display:flex;gap:6px;flex-wrap:wrap;">
+            <span>${jobsTxt}</span>
+            ${!meta.wearable ? `<span style="color:#8f96a8;">(${tl("不可穿", "Unwearable", "装備不可")})</span>` : ""}
+            ${meta.equipped ? `<span style="color:#7ee2a8;font-weight:700;">[${tl("裝備中", "Equipped", "装備中")}]</span>` : ""}
+          </div>
+          ${skLine}
+        `;
+        btn.onclick = () => { selectedUid = it.uid; lastMsg = ""; renderAll(); };
+        return btn;
+      };
+
       listEl.innerHTML = "";
-      if (!filtered.length) {
-        listEl.innerHTML = `<div style="color:#9aa8c7;font-size:12px;padding:8px;">${tl("沒有符合篩選條件的可精煉裝備。", "No matching refinable gear.", "条件に一致する精錬可能な装備がありません。")}</div>`;
+      if (equippedItems.length > 0) {
+        const eqHd = document.createElement("div");
+        eqHd.style.cssText = "font-size:11px;font-weight:800;color:#7ee2a8;padding:2px 4px;";
+        eqHd.textContent = tl(`🛡️ 目前裝備中 (${equippedItems.length})`, `🛡️ Currently Equipped (${equippedItems.length})`, `🛡️ 装備中 (${equippedItems.length})`);
+        listEl.appendChild(eqHd);
+        for (const entry of equippedItems) listEl.appendChild(makeItemBtn(entry));
+      }
+
+      const bagHd = document.createElement("div");
+      bagHd.style.cssText = "font-size:11px;font-weight:700;color:#9eb5e8;padding:4px 4px 2px;";
+      bagHd.textContent = tl(`🎒 背包符合篩選 (${filteredBag.length})`, `🎒 Bag Matches (${filteredBag.length})`, `🎒 所持品一致 (${filteredBag.length})`);
+      listEl.appendChild(bagHd);
+
+      if (!filteredBag.length) {
+        const emp = document.createElement("div");
+        emp.style.cssText = "color:#9aa8c7;font-size:12px;padding:6px;";
+        emp.textContent = tl("背包中沒有符合篩選條件的可精煉裝備。", "No matching bag gear.", "一致する所持品がありません。");
+        listEl.appendChild(emp);
       } else {
-        for (const { it, meta } of filtered) {
-          const btn = document.createElement("button");
-          btn.type = "button";
-          btn.className = `ro-sm-item${it.uid === selectedUid ? " active" : ""}`;
-          const tCls = meta.tier >= 3 ? "ro-sm-t3" : meta.tier === 2 ? "ro-sm-t2" : "ro-sm-t1";
-          const jobsTxt = (!meta.allowedJobs || !meta.allowedJobs.length)
-            ? tl("全職共用", "All Jobs", "全職共用")
-            : meta.allowedJobs.map((j) => JOB_NAMES[j] || j).join("/");
-          const cardLen = Array.isArray(it.cards) ? it.cards.length : 0;
-          const cardUsed = Array.isArray(it.cards) ? it.cards.filter(Boolean).length : 0;
-          const cardDots = cardLen ? ` <span style="color:#ffd97d;">${"◆".repeat(cardUsed)}${"◇".repeat(cardLen - cardUsed)}</span>` : "";
-          const skLine = meta.skillAffix
-            ? `<div style="font-size:11px;color:#9ed0ff;margin-top:2px;">[${JOB_NAMES[meta.skillJobGroup] || meta.skillJobGroup}] ${meta.skillAffix.label} +${Math.round((Number(meta.skillAffix.value) || 0) * 100)}%</div>`
-            : "";
-          btn.innerHTML = `
-            <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;">
-              <div><span class="ro-sm-tbadge ${tCls}">T${meta.tier}</span><b style="color:${QUAL_COLORS[Math.min(5, it.quality ?? 0)]};font-size:12.5px;">${meta.name}</b>${cardDots}</div>
-              <span style="font-size:11px;color:#ffd573;">GS ${Math.round(meta.gs || 0)}</span>
-            </div>
-            <div style="font-size:11px;color:#a8b8da;margin-top:2px;display:flex;gap:6px;flex-wrap:wrap;">
-              <span>${jobsTxt}</span>
-              ${!meta.wearable ? `<span style="color:#8f96a8;">(${tl("不可穿", "Unwearable", "装備不可")})</span>` : ""}
-              ${meta.equipped ? `<span style="color:#7ee2a8;font-weight:700;">[${tl("裝備中", "Equipped", "装備中")}]</span>` : ""}
-            </div>
-            ${skLine}
-          `;
-          btn.onclick = () => { selectedUid = it.uid; lastMsg = ""; renderAll(); };
-          listEl.appendChild(btn);
+        const shown = filteredBag.slice(0, pageLimit);
+        for (const entry of shown) listEl.appendChild(makeItemBtn(entry));
+        if (filteredBag.length > pageLimit) {
+          const moreBtn = document.createElement("button");
+          moreBtn.type = "button";
+          moreBtn.className = "ro-sm-fbtn";
+          moreBtn.style.cssText = "padding:7px;text-align:center;font-weight:700;margin-top:2px;";
+          moreBtn.textContent = tl(`顯示更多（還有 ${filteredBag.length - pageLimit} 件）`, `Load More (${filteredBag.length - pageLimit} left)`, `もっと見る（残り ${filteredBag.length - pageLimit}）`);
+          moreBtn.onclick = () => { pageLimit += 40; renderAll(); };
+          listEl.appendChild(moreBtn);
         }
       }
 
-      const sel = filtered.find((x) => x.it.uid === selectedUid);
+      const sel = allVisible.find((x) => x.it.uid === selectedUid);
       if (!sel) {
         detEl.innerHTML = `<div style="color:#9aa8c7;font-size:12.5px;">${tl("請從左側選擇一件裝備進行精煉。", "Select an item on the left to refine.", "左側から装備を選択してください。")}</div>`;
         return;
@@ -1096,6 +1137,7 @@
       if (goBtn) {
         goBtn.onclick = () => {
           const res = bridge.refine(it.uid);
+          dirtyCache = true;
           if (res?.ok) {
             lastMsgOk = true;
             lastMsg = tl(`✅ 精煉成功！${res.name}`, `✅ Success! ${res.name}`, `✅ 精錬成功！${res.name}`);
@@ -1994,7 +2036,7 @@
     modal.innerHTML = `
       <div id="ro-tb-panel">
         <div class="ro-tb-head">
-          <div class="ro-tb-title">⚙️ 單機外掛工具箱 v1.27</div>
+          <div class="ro-tb-title">⚙️ 單機外掛工具箱 v1.28</div>
           <button class="ro-tb-close" id="ro-tb-close" type="button">✕</button>
         </div>
 
@@ -2174,6 +2216,14 @@
     document.body.appendChild(modal);
 
     const TOOLBOX_CHANGELOG = [
+      {
+        ver: "v1.28",
+        date: "2026-12-11",
+        items: [
+          ["優化", "強化版衝裝視窗改為快取裝備資訊與每批 40 件分批顯示，大幅改善背包裝備過多時的篩選與點擊卡頓。", "Cached Enhanced Refine gear metadata and paginated bag items (40/page) to eliminate lag with large inventories.", "強化版精錬の装備情報をキャッシュし40件ずつ分割表示することで大量所持時のラグを解消しました。"],
+          ["新增", "衝裝視窗清單最上方固定顯示「🛡️ 目前裝備中」的可精煉裝備（不受篩選條件影響）。", "Pinned currently equipped refinable gear at the top of the Enhanced Refine list regardless of filters.", "「🛡️ 装備中」の精錬可能装備をフィルターに関係なくリスト最上部に固定表示するようにしました。"],
+        ],
+      },
       {
         ver: "v1.27",
         date: "2026-12-10",
