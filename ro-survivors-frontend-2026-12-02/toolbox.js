@@ -912,6 +912,7 @@
     let fStat = "all"; // all | str | agi | vit | int | dex | luk
     let fSlot = "all"; // all | weapon | armor
     let fWearableOnly = false;
+    let fRefinableOnly = false;
     let selectedUid = null;
     let lastMsg = "";
     let lastMsgOk = true;
@@ -976,6 +977,7 @@
         ["all", tl("全部", "All", "全て")],
         ["weapon", tl("武器", "Weapon", "武器")],
         ["armor", tl("防具", "Armor", "防具")],
+        ["other", tl("飾品頭飾", "Acc/Head", "装飾品")],
       ], fSlot, (v) => { fSlot = v; });
 
       const wChkRow = document.createElement("label");
@@ -988,6 +990,15 @@
       wSp.textContent = tl("只看目前角色可穿", "Wearable by current char only", "現キャラが装備可能なもののみ");
       wChkRow.appendChild(wChk);
       wChkRow.appendChild(wSp);
+      const rChk = document.createElement("input");
+      rChk.type = "checkbox";
+      rChk.style.marginLeft = "10px";
+      rChk.checked = fRefinableOnly;
+      rChk.onchange = () => { pageLimit = 40; fRefinableOnly = rChk.checked; renderAll(); };
+      const rSp = document.createElement("span");
+      rSp.textContent = tl("只看可精煉", "Refinable only", "精錬可能のみ");
+      wChkRow.appendChild(rChk);
+      wChkRow.appendChild(rSp);
       fEl.appendChild(wChkRow);
     };
 
@@ -1022,9 +1033,11 @@
         if (fQual === "relic" && q < 5) return false;
         if (fSkill !== "all" && meta.skillJobGroup !== fSkill) return false;
         if (fStat !== "all" && meta.primaryStat !== fStat) return false;
-        if (fSlot === "weapon" && meta.slotKind !== "weapon") return false;
-        if (fSlot === "armor" && meta.slotKind === "weapon") return false;
+        if (fSlot === "weapon" && meta.slotKind !== "weapon" && meta.slotCategory !== "weapon") return false;
+        if (fSlot === "armor" && (!meta.refinable || meta.slotKind === "weapon")) return false;
+        if (fSlot === "other" && meta.refinable) return false;
         if (fWearableOnly && !meta.wearable) return false;
+        if (fRefinableOnly && !meta.refinable) return false;
         return true;
       }).sort((a, b) => b.meta.gs - a.meta.gs);
 
@@ -1117,21 +1130,52 @@
         ? `<div style="background:rgba(255,100,90,0.16);border:1px solid rgba(255,115,105,0.5);border-radius:7px;padding:6px 8px;font-size:11.5px;color:#ffb4ad;">⚠️ ${tl(`已超過安全精煉 (+${ctx.safeRefine})，失敗將損毀裝備！`, `Above safe limit (+${ctx.safeRefine}): failure destroys the item!`, `安全上限(+${ctx.safeRefine})超過：失敗すると装備が消滅します！`)}</div>`
         : "";
 
+      const canEquipBtn = meta.equipped || meta.wearable;
+      const equipBtnLabel = meta.equipped
+        ? tl("👕 卸下裝備", "👕 Unequip", "👕 外す")
+        : meta.wearable
+          ? tl("🧥 穿戴裝備", "🧥 Equip", "🧥 装備する")
+          : tl("🚫 不可穿戴", "🚫 Unwearable", "🚫 装備不可");
+      const refineSection = meta.refinable
+        ? `
+          <div style="font-size:12px;background:rgba(255,255,255,0.05);padding:7px 9px;border-radius:8px;">
+            ${isMax ? tl("已達最高精煉等級", "Max refine reached", "最大精錬値に到達") : `${tl("精煉進度", "Refine", "精錬")}: <b>+${rf} → +${rf + 1}</b> · ${tl("成功率", "Success", "成功率")}: <b style="color:#ffe39b;">${meta.rateNext}%</b> (${tl("安全上限", "Safe", "安全")} +${ctx.safeRefine})`}
+            ${statCmp ? `<div style="margin-top:4px;">${statCmp}</div>` : ""}
+          </div>
+          ${!isMax ? `<div style="font-size:12px;color:#dce8ff;">${tl("所需礦石", "Required Ore", "必要鉱石")}: <b>${meta.oreName}</b> ×1 (${tl("庫存", "Stock", "所持")}: <b style="color:${oreStock > 0 ? "#7ee2a8" : "#ff9a92"};">${oreStock}</b>)</div>` : ""}
+          ${dangerWarn}
+        `
+        : `<div style="font-size:12px;color:#aab7d4;background:rgba(255,255,255,0.04);padding:7px 9px;border-radius:8px;">${tl("此裝備（飾品／頭飾等）無法精煉，僅提供穿脫切換。", "This item (accessory/headgear) cannot be refined; equip/unequip only.", "この装備は精錬不可です（着脱のみ可能）。")}</div>`;
+
       detEl.innerHTML = `
         <div style="font-size:15px;font-weight:800;color:${QUAL_COLORS[Math.min(5, it.quality ?? 0)]};">${meta.name}</div>
         <div style="font-size:12px;color:#b8c6e6;">T${meta.tier} · ${jobsTxt}${!meta.wearable ? ` · <span style="color:#ff9a92;">${tl("目前角色不可穿", "Cannot wear", "装備不可")}</span>` : ""}</div>
         ${meta.skillAffix ? `<div style="font-size:12px;color:#9ed0ff;">[${JOB_NAMES[meta.skillJobGroup] || meta.skillJobGroup}] ${meta.skillAffix.label} +${Math.round((Number(meta.skillAffix.value) || 0) * 100)}%</div>` : ""}
-        <div style="font-size:12px;background:rgba(255,255,255,0.05);padding:7px 9px;border-radius:8px;">
-          ${isMax ? tl("已達最高精煉等級", "Max refine reached", "最大精錬値に到達") : `${tl("精煉進度", "Refine", "精錬")}: <b>+${rf} → +${rf + 1}</b> · ${tl("成功率", "Success", "成功率")}: <b style="color:#ffe39b;">${meta.rateNext}%</b> (${tl("安全上限", "Safe", "安全")} +${ctx.safeRefine})`}
-          ${statCmp ? `<div style="margin-top:4px;">${statCmp}</div>` : ""}
+        ${refineSection}
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          ${meta.refinable ? `<button type="button" class="ro-sm-go" id="ro-sm-go" style="flex:1;" ${(isMax || oreStock <= 0) ? "disabled" : ""}>${isMax ? tl("已滿級", "Maxed", "最大") : tl(`🔨 精煉到 +${rf + 1}`, `🔨 Refine to +${rf + 1}`, `🔨 +${rf + 1}へ精錬`)}</button>` : ""}
+          <button type="button" class="ro-tb-btn ${meta.equipped ? "warn" : "primary"}" id="ro-sm-equip" style="flex:1;padding:10px 12px;font-size:13px;" ${canEquipBtn ? "" : "disabled"}>${equipBtnLabel}</button>
         </div>
-        ${!isMax ? `<div style="font-size:12px;color:#dce8ff;">${tl("所需礦石", "Required Ore", "必要鉱石")}: <b>${meta.oreName}</b> ×1 (${tl("庫存", "Stock", "所持")}: <b style="color:${oreStock > 0 ? "#7ee2a8" : "#ff9a92"};">${oreStock}</b>)</div>` : ""}
-        ${dangerWarn}
-        <button type="button" class="ro-sm-go" id="ro-sm-go" ${(isMax || oreStock <= 0) ? "disabled" : ""}>
-          ${isMax ? tl("已滿級", "Maxed", "最大") : tl(`🔨 精煉到 +${rf + 1}`, `🔨 Refine to +${rf + 1}`, `🔨 +${rf + 1}へ精錬`)}
-        </button>
         ${lastMsg ? `<div style="font-size:12.5px;font-weight:700;color:${lastMsgOk ? "#7ee2a8" : "#ff9a92"};">${lastMsg}</div>` : ""}
       `;
+
+      const eqBtn = detEl.querySelector("#ro-sm-equip");
+      if (eqBtn && typeof bridge.toggleEquip === "function") {
+        eqBtn.onclick = () => {
+          const res = bridge.toggleEquip(it.uid);
+          dirtyCache = true;
+          if (res?.ok) {
+            lastMsgOk = true;
+            lastMsg = res.equipped
+              ? tl(`🧥 已穿戴：${meta.name}`, `🧥 Equipped: ${meta.name}`, `🧥 装備しました：${meta.name}`)
+              : tl(`👕 已卸下：${meta.name}`, `👕 Unequipped: ${meta.name}`, `👕 外しました：${meta.name}`);
+          } else {
+            lastMsgOk = false;
+            lastMsg = tl("目前角色無法穿戴此裝備。", "Current character cannot wear this.", "現在のキャラクターは装備できません。");
+          }
+          renderAll();
+        };
+      }
 
       const goBtn = detEl.querySelector("#ro-sm-go");
       if (goBtn) {
@@ -2036,7 +2080,7 @@
     modal.innerHTML = `
       <div id="ro-tb-panel">
         <div class="ro-tb-head">
-          <div class="ro-tb-title">⚙️ 單機外掛工具箱 v1.28</div>
+          <div class="ro-tb-title">⚙️ 單機外掛工具箱 v1.29</div>
           <button class="ro-tb-close" id="ro-tb-close" type="button">✕</button>
         </div>
 
@@ -2216,6 +2260,13 @@
     document.body.appendChild(modal);
 
     const TOOLBOX_CHANGELOG = [
+      {
+        ver: "v1.29",
+        date: "2026-12-11",
+        items: [
+          ["新增", "強化版衝裝視窗整合「🧥 穿戴／👕 卸下」功能，並加入飾品／頭飾部位與「只看可精煉」篩選，穿裝與精煉可於同一視窗完成。", "Integrated Equip/Unequip into Enhanced Refine window along with Accessory/Headgear slot and 'Refinable only' filters.", "強化版精錬ウィンドウに着脱機能と装飾品フィルター・「精錬可能のみ」を追加し、1画面で完結できるようにしました。"],
+        ],
+      },
       {
         ver: "v1.28",
         date: "2026-12-11",
