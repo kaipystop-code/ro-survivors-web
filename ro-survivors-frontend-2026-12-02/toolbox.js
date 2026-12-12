@@ -2080,7 +2080,7 @@
     modal.innerHTML = `
       <div id="ro-tb-panel">
         <div class="ro-tb-head">
-          <div class="ro-tb-title">⚙️ 單機外掛工具箱 v1.29</div>
+          <div class="ro-tb-title">⚙️ 單機外掛工具箱 v1.30</div>
           <button class="ro-tb-close" id="ro-tb-close" type="button">✕</button>
         </div>
 
@@ -2260,6 +2260,13 @@
     document.body.appendChild(modal);
 
     const TOOLBOX_CHANGELOG = [
+      {
+        ver: "v1.30",
+        date: "2026-12-12",
+        items: [
+          ["修正", "優化 GitHub 雲端自動同步機制：改為直接更新既有 Gist（請求減半）、排除掛機設定觸發、加入 60 秒最小間隔冷卻與 403/429 限流自動暫停 15 分鐘。", "Optimized GitHub Gist auto-sync: direct PATCH when gistId exists (halves API calls), ignores autoplay config writes, adds 60s cooldown and 15m backoff on 403/429 rate limits.", "GitHubクラウド自動同期を最適化：既存Gistへの直接更新でAPI消費を半減し、60秒クールダウンおよび403/429時の15分自動待機を追加しました。"],
+        ],
+      },
       {
         ver: "v1.29",
         date: "2026-12-11",
@@ -3062,8 +3069,13 @@
     }
 
     let cloudSyncBusy = false;
+    let lastAutoSyncMs = 0;
+    let cloudRateLimitUntil = 0;
+    const AUTO_SYNC_COOLDOWN_MS = 60 * 1000;
     async function pushToCloud(isAuto = false) {
       if (cloudSyncBusy) return;
+      if (isAuto && Date.now() < cloudRateLimitUntil) return;
+      if (isAuto && Date.now() - lastAutoSyncMs < AUTO_SYNC_COOLDOWN_MS) return;
       const saveObj = collectGameSaves();
       const keyCount = Object.keys(saveObj.keys).length;
       if (keyCount === 0) {
@@ -3077,32 +3089,56 @@
       try {
         if (!isAuto) showCloudMsg("正在備份至 GitHub 私密 Gist…");
         const content = JSON.stringify(saveObj, null, 2);
-        const existing = await findExistingGist();
-        if (existing) {
-          await ghFetch(`https://api.github.com/gists/${encodeURIComponent(existing.id)}`, {
-            method: "PATCH",
-            body: JSON.stringify({
-              description: GIST_DESC,
-              files: { [GIST_FILENAME]: { content } },
-            }),
-          });
-        } else {
-          const created = await ghFetch("https://api.github.com/gists", {
-            method: "POST",
-            body: JSON.stringify({
-              description: GIST_DESC,
-              public: false,
-              files: { [GIST_FILENAME]: { content } },
-            }),
-          });
-          cloudCfg.gistId = created.id;
+        let patched = false;
+        if (cloudCfg.gistId) {
+          try {
+            await ghFetch(`https://api.github.com/gists/${encodeURIComponent(cloudCfg.gistId)}`, {
+              method: "PATCH",
+              body: JSON.stringify({
+                description: GIST_DESC,
+                files: { [GIST_FILENAME]: { content } },
+              }),
+            });
+            patched = true;
+          } catch (patchErr) {
+            if (!String(patchErr.message || "").includes("404")) throw patchErr;
+          }
+        }
+        if (!patched) {
+          const existing = await findExistingGist();
+          if (existing) {
+            await ghFetch(`https://api.github.com/gists/${encodeURIComponent(existing.id)}`, {
+              method: "PATCH",
+              body: JSON.stringify({
+                description: GIST_DESC,
+                files: { [GIST_FILENAME]: { content } },
+              }),
+            });
+          } else {
+            const created = await ghFetch("https://api.github.com/gists", {
+              method: "POST",
+              body: JSON.stringify({
+                description: GIST_DESC,
+                public: false,
+                files: { [GIST_FILENAME]: { content } },
+              }),
+            });
+            cloudCfg.gistId = created.id;
+          }
         }
         cloudCfg.lastSyncAt = new Date().toISOString();
+        if (isAuto) lastAutoSyncMs = Date.now();
         saveCloudCfg();
         refreshCloudUI();
         showCloudMsg(`${isAuto ? "自動同步完成" : "雲端備份完成"}（共 ${keyCount} 筆資料）。`);
       } catch (err) {
-        if (!isAuto) showCloudMsg("雲端備份失敗：" + err.message, true);
+        const msg = String(err.message || err);
+        if (msg.includes("403") || msg.includes("429")) {
+          cloudRateLimitUntil = Date.now() + 15 * 60 * 1000;
+          showCloudMsg("GitHub API 達到上限（403/429），已自動暫停自動同步 15 分鐘。", true);
+        } else if (!isAuto) {
+          showCloudMsg("雲端備份失敗：" + msg, true);
+        }
       } finally {
         cloudSyncBusy = false;
       }
@@ -3183,7 +3219,7 @@
         const parts = [];
         for (let i = 0; i < localStorage.length; i++) {
           const k = localStorage.key(i);
-          if (k && k !== STORAGE_KEY && k.startsWith("ro-survivors")) {
+          if (k && k !== STORAGE_KEY && k !== CLOUD_KEY && k !== "ro-survivors.autoplay.v1" && k.startsWith("ro-survivors")) {
             parts.push(k + "=" + (localStorage.getItem(k) || ""));
           }
         }
@@ -3200,10 +3236,12 @@
       const cur = snapshotGameSaves();
       if (cur && cur !== lastSaveSnapshot) {
         lastSaveSnapshot = cur;
+        if (Date.now() < cloudRateLimitUntil) return;
+        const waitMs = Math.max(3000, AUTO_SYNC_COOLDOWN_MS - (Date.now() - lastAutoSyncMs));
         if (autoSyncTimer) clearTimeout(autoSyncTimer);
         autoSyncTimer = setTimeout(() => {
           pushToCloud(true);
-        }, 3000);
+        }, waitMs);
       }
     }, 5000);
 
