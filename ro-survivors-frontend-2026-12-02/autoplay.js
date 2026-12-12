@@ -35,6 +35,7 @@
     autoDodge: true,
     crowdEscape: "urgent",
     autoT3Totem: "nearest",
+    engageStyle: "auto",
     autoPickup: true,
     pickMeat: true,
     pickMagnet: true,
@@ -220,6 +221,7 @@
         autoDodge: p.autoDodge !== undefined ? Boolean(p.autoDodge) : true,
         crowdEscape: ["off", "urgent", "active"].includes(p.crowdEscape) ? p.crowdEscape : "urgent",
         autoT3Totem: ["off", "nearest", "totem", "caster"].includes(p.autoT3Totem) ? p.autoT3Totem : "nearest",
+        engageStyle: ["auto", "melee", "ranged"].includes(p.engageStyle) ? p.engageStyle : "auto",
         autoPickup: p.autoPickup !== undefined ? Boolean(p.autoPickup) : true,
         pickMeat: p.pickMeat !== undefined ? Boolean(p.pickMeat) : true,
         pickMagnet: p.pickMagnet !== undefined ? Boolean(p.pickMagnet) : true,
@@ -331,6 +333,14 @@
   }
 
   const AUTOPLAY_CHANGELOG = [
+    {
+      ver: "v2.7",
+      date: "2026-12-12",
+      items: [
+        ["新增", "新增「⚔️ 交戰距離風格」（自動／近戰貼王／遠程風箏），自動依本場主力傷害技能射程調整閃招與突圍距離，並加入自動回頭交戰機制。", "Added dynamic Engage Distance (Auto / Melee Close / Ranged Kite) based on top damage skill ranges with auto re-engage boss logic.", "主力ダメージスキルの射程に基づく動的交戦距離（自動・近接密着・遠距離維持）とボス再接近ロジックを追加。"],
+        ["改善", "掉落明細升級為三層置頂顯示（MVP/Mini 卡片 → 神器裝備 [T1/T2/T3] → 一般卡／蛋／裝備），並於 OLED 省電暗幕下方揭露本輪稀有掉落。", "Upgraded Loot Log to 3-tier priority sorting (MVP/Mini cards -> Relic gear -> normal drops) and added rare drop reveal on the OLED Saver screen.", "ドロップ履歴を3層優先表示（MVP/Miniカード→神器→通常）にし、省電力暗幕にレアドロップ表示を追加しました。"],
+      ],
+    },
     {
       ver: "v2.6",
       date: "2026-12-11",
@@ -459,12 +469,14 @@
     }, 2000);
   }
 
-  function addLootLogEntry(type, name, q = 0) {
+  function addLootLogEntry(type, name, q = 0, meta = null) {
     if (!name) return;
-    const key = `${type}|${q}|${name}`;
+    const cardRank = meta?.cardRank === "mvp" || meta?.cardRank === "mini" ? meta.cardRank : "";
+    const tier = Math.max(1, Number(meta?.tier) || 1);
+    const key = `${type}|${q}|${cardRank}|${tier}|${name}`;
     const prev = session.lootLog.get(key);
     if (prev) prev.count++;
-    else session.lootLog.set(key, { type, name, q: Number(q) || 0, count: 1 });
+    else session.lootLog.set(key, { type, name, q: Number(q) || 0, cardRank, tier, count: 1 });
   }
 
   // ==================== Smart Skill & Chest Picker (Item 4) ====================
@@ -1206,6 +1218,64 @@
       return;
     }
 
+    // Resolve closest live boss & dynamic targetEngageR
+    let activeBoss = null;
+    let distToBoss = Infinity;
+    const bossPool = [];
+    if (Array.isArray(game.bosses)) bossPool.push(...game.bosses);
+    else if (Array.isArray(game.enemies)) bossPool.push(...game.enemies.filter((e) => e && (e.isBoss || e.def?.boss === "mvp" || e.def?.boss === "mini")));
+    for (const b of bossPool) {
+      if (!b || b.dead || b.removed) continue;
+      const d = Math.hypot(b.x - px, b.y - py);
+      if (d < distToBoss) { distToBoss = d; activeBoss = b; }
+    }
+
+    const isMeleeClass = game.classDef?.scaling === "melee";
+    const getWeaponRange = (w) => {
+      if (!w) return isMeleeClass ? 110 : 280;
+      const baseR = Number(w.def?.range) || 0;
+      const isBasicW = Boolean(w.id === game.basicAttack || w.id === game.weaponBasic || String(w.id || "").startsWith("atk_"));
+      if (baseR > 0) {
+        const reach = Number(game.stats?.reachMult) || 1;
+        const area = Number(game.stats?.areaMult) || 1;
+        return Math.max(70, Math.min(420, baseR * Math.max(reach, isBasicW ? 1 : area)));
+      }
+      return isBasicW ? (isMeleeClass ? 110 : 280) : 220;
+    };
+    const basicWeapon = Array.isArray(game.weapons) ? game.weapons.find((w) => w && (w.id === game.basicAttack || w.id === game.weaponBasic)) : null;
+    const basicRange = getWeaponRange(basicWeapon);
+    let targetEngageR = isMeleeClass ? 110 : 280;
+    if (state.engageStyle === "melee") {
+      targetEngageR = Math.min(basicRange, 110);
+    } else if (state.engageStyle === "ranged") {
+      targetEngageR = Math.max(280, basicRange);
+    } else if (game.dmgLog && typeof game.dmgLog.entries === "function" && game.dmgLog.size > 0) {
+      const dmgList = [];
+      for (const [k, v] of game.dmgLog.entries()) {
+        let sum = 0;
+        if (typeof v === "number") sum = v;
+        else if (v && typeof v.values === "function") {
+          for (const sv of v.values()) sum += Number(sv) || 0;
+        }
+        if (sum > 0) {
+          const wId = String(k).split("|")[0];
+          dmgList.push({ wId, sum });
+        }
+      }
+      dmgList.sort((a, b) => b.sum - a.sum);
+      const top2 = dmgList.slice(0, 2);
+      const tot = top2.reduce((n, x) => n + x.sum, 0);
+      if (tot > 0) {
+        let wSum = 0;
+        for (const entry of top2) {
+          const w = Array.isArray(game.weapons) ? game.weapons.find((x) => x && x.id === entry.wId) : null;
+          wSum += getWeaponRange(w) * (entry.sum / tot);
+        }
+        targetEngageR = wSum;
+      }
+    }
+    const isShortRange = targetEngageR <= 150;
+
     // Priority 2: Boss Telegraph Dodge
     if (state.autoDodge && activeTelegraphs.length > 0 && inDangerZone(px, py)) {
       let bestPt = null;
@@ -1219,6 +1289,10 @@
           if (!isWalkablePt(tx, ty)) continue;
           const safe = !inDangerZone(tx, ty);
           let sc = (safe ? 10000 : -5000) - dist * 2;
+          if (safe && activeBoss) {
+            const db = Math.hypot(activeBoss.x - tx, activeBoss.y - ty);
+            if (db <= targetEngageR * 0.95) sc += 600 - db * 0.6;
+          }
           if (lastEscapeDir !== null) {
             const diff = Math.abs(Math.atan2(Math.sin(ang - lastEscapeDir), Math.cos(ang - lastEscapeDir)));
             sc += (Math.PI - diff) * 40;
@@ -1249,7 +1323,8 @@
         const d = Math.hypot(dx, dy);
         if (d > 300) continue;
         if (d < 125) nearCount++;
-        const w = (en.isBoss || en.def?.boss || en.def?.mini) ? 3.5 : 1;
+        const isBossEn = Boolean(en.isBoss || en.def?.boss || en.def?.mini);
+        const w = isBossEn ? (isShortRange && state.crowdEscape === "urgent" ? 0.5 : 3.5) : 1;
         const prox = (320 - d) / 320;
         const ang = (Math.atan2(dy, dx) + Math.PI * 2) % (Math.PI * 2);
         const sIdx = Math.floor((ang / (Math.PI * 2)) * 12) % 12;
@@ -1257,7 +1332,9 @@
         secScore[(sIdx + 1) % 12] += w * prox * 0.45;
         secScore[(sIdx + 11) % 12] += w * prox * 0.45;
       }
-      const needEscape = state.crowdEscape === "active" ? nearCount >= 4 : (nearCount >= 6 || (nearCount >= 3 && hpRatio < 0.65));
+      const needEscape = (isShortRange && activeBoss && state.crowdEscape === "urgent")
+        ? (nearCount >= 4 && hpRatio < 0.6 && activeTelegraphs.length === 0)
+        : (state.crowdEscape === "active" ? nearCount >= 4 : (nearCount >= 6 || (nearCount >= 3 && hpRatio < 0.65)));
       if (needEscape) {
         let bestIdx = -1;
         let bestSc = Infinity;
@@ -1267,6 +1344,10 @@
           const ty = py + Math.sin(ang) * 140;
           if (!isWalkablePt(tx, ty) || (state.autoDodge && inDangerZone(tx, ty))) continue;
           let penalty = secScore[i];
+          if (isShortRange && activeBoss && state.crowdEscape === "urgent") {
+            const db = Math.hypot(activeBoss.x - tx, activeBoss.y - ty);
+            if (db > targetEngageR * 1.1) penalty += 20;
+          }
           if (lastEscapeDir !== null) {
             const diff = Math.abs(Math.atan2(Math.sin(ang - lastEscapeDir), Math.cos(ang - lastEscapeDir)));
             penalty += diff * 0.35;
@@ -1356,6 +1437,36 @@
           moveStatusText = target.kind === "totem"
             ? tl("🗿 前往拆薩滿圖騰", "🗿 Moving to totem", "🗿 トーテムへ移動")
             : tl("🗿 前往擊殺薩滿", "🗿 Moving to shaman", "🗿 シャーマンへ移動");
+          moveToSafe(bestPt.x, bestPt.y);
+          return;
+        }
+      }
+    }
+
+    // Priority 4.5: Auto-Engage Boss within targetEngageR
+    if (activeBoss && !inDangerZone(px, py) && distToBoss > targetEngageR * 0.9) {
+      const hpRatio = game.stats?.maxHp ? (Number(game.hp) || 0) / Number(game.stats.maxHp) : 1;
+      const hasUrgentMeat = Boolean(
+        state.autoPickup && state.pickMeat && hpRatio < 0.8 &&
+        Array.isArray(game.pickups) && game.pickups.some((pk) => pk && !pk.dead && pk.kind === "meat")
+      );
+      if (!hasUrgentMeat) {
+        let bestPt = null, bestSc = -Infinity;
+        const idealD = targetEngageR * 0.85;
+        for (let i = 0; i < 12; i++) {
+          const ang = (i * Math.PI * 2) / 12;
+          const tx = activeBoss.x + Math.cos(ang) * idealD;
+          const ty = activeBoss.y + Math.sin(ang) * idealD;
+          if (!isWalkablePt(tx, ty)) continue;
+          if (state.autoDodge && activeTelegraphs.length > 0 && inDangerZone(tx, ty)) continue;
+          const moveD = Math.hypot(tx - px, ty - py);
+          const sc = -moveD;
+          if (sc > bestSc) { bestSc = sc; bestPt = { x: tx, y: ty }; }
+        }
+        if (bestPt) {
+          moveStatusText = isShortRange
+            ? tl("⚔️ 貼近頭目輸出", "⚔️ Engaging boss (melee)", "⚔️ ボスへ接近")
+            : tl("🎯 調整距離打王", "🎯 Positioning for boss", "🎯 ボス交戦距離へ調整");
           moveToSafe(bestPt.x, bestPt.y);
           return;
         }
@@ -1540,13 +1651,16 @@
       session.eggs += Number(info.eggCount) || 0;
 
       if (Array.isArray(info.cardItems)) {
-        for (const nm of info.cardItems) addLootLogEntry("card", nm, 4);
+        for (const ci of info.cardItems) {
+          if (ci && typeof ci === "object") addLootLogEntry("card", ci.name || ci.id, 4, { cardRank: ci.cardRank || "" });
+          else addLootLogEntry("card", ci, 4);
+        }
       }
       if (Array.isArray(info.eggItems)) {
         for (const nm of info.eggItems) addLootLogEntry("egg", nm, 3);
       }
       if (Array.isArray(info.lootItems)) {
-        for (const it of info.lootItems) addLootLogEntry("gear", it?.name, it?.q ?? 0);
+        for (const it of info.lootItems) addLootLogEntry("gear", it?.name, it?.q ?? 0, { tier: Number(it?.t) || 1 });
       }
     }
 
@@ -1812,6 +1926,7 @@
   let posGrid = null;
   let crowdGrid = null;
   let t3Grid = null;
+  let engageGrid = null;
   let asScopeGrid = null;
   let chkAutoDodge = null;
   let chkAutoSellEn = null;
@@ -1934,6 +2049,11 @@
       ${movePart}
       <div class="ro-ap-sv-row">${tl("場次", "Runs", "回数")} <b>${session.runs}${capStr}</b> (${tl("勝", "W", "勝")} ${session.wins} / ${tl("敗", "L", "敗")} ${session.losses})</div>
       <div class="ro-ap-sv-row">${tl("裝備", "Gear", "装備")} <b>${session.loot}</b> · ${tl("卡片", "Cards", "カード")} <b>${session.cards}</b> · ${tl("蛋", "Eggs", "卵")} <b>${session.eggs}</b>${timerPart}${batPart}</div>
+      ${(() => {
+        const rares = getSortedLootItems().filter((x) => getLootRank(x) <= 2);
+        if (!rares.length) return `<div class="ro-ap-sv-dim" style="margin-top:6px;opacity:.45;">${tl("稀有掉落：暫無", "Rare Drops: None", "レアドロップ：なし")}</div>`;
+        return `<div style="margin-top:7px;display:flex;flex-wrap:wrap;gap:4px;justify-content:center;">${rares.map((x) => { const f = formatLootTag(x, true); return `<span class="ro-ap-loot-tag" style="font-size:10px;padding:1px 5px;${f.style}">${f.html}</span>`; }).join("")}</div>`;
+      })()}
     `;
   }
 
@@ -2519,24 +2639,51 @@
       .join("");
   }
 
+  function getLootRank(it) {
+    if (it.type === "card" && it.cardRank === "mvp") return 0;
+    if (it.type === "card" && it.cardRank === "mini") return 1;
+    if (it.type === "gear" && (Number(it.q) || 0) >= 5) return 2;
+    if (it.type === "card") return 3;
+    if (it.type === "egg") return 4;
+    return 5;
+  }
+
+  function formatLootTag(it, dim = false) {
+    const rk = getLootRank(it);
+    const safeName = esc(it.name);
+    const cnt = it.count > 1 ? ` ×${it.count}` : "";
+    if (rk === 0) return { html: `👑 ${safeName}${cnt}`, style: dim ? "color:#a8864c;border-color:#a8864c44;" : "color:#ffe27a;border-color:#ff6b57;background:rgba(255,100,70,0.16);font-weight:700;" };
+    if (rk === 1) return { html: `🔶 ${safeName}${cnt}`, style: dim ? "color:#9d7b4b;border-color:#9d7b4b44;" : "color:#ffcf80;border-color:#ff9f40;background:rgba(255,160,60,0.14);font-weight:700;" };
+    if (rk === 2) {
+      const tLbl = ` [T${Math.max(1, Number(it.tier) || 1)}]`;
+      return { html: `✨ ${safeName}${tLbl}${cnt}`, style: dim ? "color:#8a6b9e;border-color:#8a6b9e44;" : "color:#f2a8ff;border-color:#e06cff;background:rgba(220,90,255,0.14);font-weight:700;" };
+    }
+    const icon = it.type === "card" ? "🃏" : it.type === "egg" ? "🥚" : "⚔️";
+    const color = it.type === "card" ? "#ffd573" : QUALITY_COLORS[Math.max(0, Math.min(QUALITY_COLORS.length - 1, it.q))];
+    return { html: `${icon} ${safeName}${cnt}`, style: `color:${color};border-color:${color}55;` };
+  }
+
+  function getSortedLootItems() {
+    return [...session.lootLog.values()].sort((a, b) => {
+      const ra = getLootRank(a), rb = getLootRank(b);
+      if (ra !== rb) return ra - rb;
+      if (b.q !== a.q) return b.q - a.q;
+      if ((b.tier || 1) !== (a.tier || 1)) return (b.tier || 1) - (a.tier || 1);
+      return b.count - a.count;
+    });
+  }
+
   function renderLootLog() {
     if (!lootListEl) return;
     if (session.lootLog.size === 0) {
       lootListEl.innerHTML = `<span class="ro-ap-empty">${tl("尚無掉落明細", "No loot recorded yet", "ドロップ履歴なし")}</span>`;
       return;
     }
-    const order = { card: 0, egg: 1, gear: 2 };
-    const items = [...session.lootLog.values()].sort((a, b) => {
-      if (order[a.type] !== order[b.type]) return order[a.type] - order[b.type];
-      if (b.q !== a.q) return b.q - a.q;
-      return b.count - a.count;
-    });
+    const items = getSortedLootItems();
     lootListEl.innerHTML = items
       .map((it) => {
-        const icon = it.type === "card" ? "🃏" : it.type === "egg" ? "🥚" : "⚔️";
-        const color = it.type === "card" ? "#ffd573" : QUALITY_COLORS[Math.max(0, Math.min(QUALITY_COLORS.length - 1, it.q))];
-        const safeName = String(it.name).replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]);
-        return `<span class="ro-ap-loot-tag" style="color:${color};border-color:${color}55;">${icon} ${safeName}${it.count > 1 ? ` ×${it.count}` : ""}</span>`;
+        const f = formatLootTag(it, false);
+        return `<span class="ro-ap-loot-tag" style="${f.style}">${f.html}</span>`;
       })
       .join("");
   }
@@ -2556,7 +2703,7 @@
     if (fabLabel) {
       fabLabel.textContent = state.fabIconOnly ? "🔁" : tl("🔁 自動重開", "🔁 Auto-Loop", "🔁 自動周回");
     }
-    setText("ro-ap-title", tl("🔁 自動掛機 v2.6（獨立模組）", "🔁 Auto-Loop v2.6", "🔁 自動周回 v2.6（独立）"));
+    setText("ro-ap-title", tl("🔁 自動掛機 v2.7（獨立模組）", "🔁 Auto-Loop v2.7", "🔁 自動周回 v2.7（独立）"));
     renderNewsBox();
     setText("ro-ap-sec-loop", tl("循環重開與停損規則", "Loop & Stop-Loss Rules", "自動再出撃・停止ルール"));
     setText("ro-ap-sec-move", tl("精簡撿物與月夜貓躲鐘", "Pickup & Moonlight Bell", "回収・月夜猫安全圏"));
@@ -2593,6 +2740,7 @@
     setChkLabel("ro-ap-autosell-en", tl("<b>啟用結算自動賣裝</b>（每場結束時依下方品質自動清理）", "<b>Enable End-of-Run Auto-Sell</b>", "<b>終了時自動売却を有効化</b>"));
     setText("ro-ap-lbl-crowd", tl("👾 密集怪群突圍走位：", "👾 Crowd Escape:", "👾 敵群回避移動："));
     setText("ro-ap-lbl-t3", tl("🗿 自動拆薩滿圖騰／殺薩滿：", "🗿 T3 Totem / Shaman:", "🗿 T3トーテム／シャーマン："));
+    setText("ro-ap-lbl-engage", tl("⚔️ 交戰距離風格：", "⚔️ Engage Distance:", "⚔️ 交戦距離："));
     setText("ro-ap-sec-autosell", tl("🧹 結算自動賣低階裝備", "🧹 End-of-Run Auto-Sell", "🧹 終了時自動売却"));
     setText("ro-ap-quick-replay", tl("🔁 重開上一關", "🔁 Replay", "🔁 再出撃"));
     setText("ro-ap-single-test", tl("🧪 單次測試", "🧪 1x Test", "🧪 単発テスト"));
@@ -2614,6 +2762,10 @@
     if (t3Grid) {
       const tn = { off: ["關閉", "Off", "OFF"], nearest: ["最近優先", "Nearest", "近い順"], totem: ["圖騰優先", "Totem First", "トーテム優先"], caster: ["薩滿優先", "Shaman First", "シャーマン優先"] };
       for (const b of t3Grid.querySelectorAll("button")) if (tn[b.dataset.val]) b.textContent = tl(...tn[b.dataset.val]);
+    }
+    if (engageGrid) {
+      const en = { auto: ["自動", "Auto", "自動"], melee: ["近戰貼王", "Melee Close", "近接密着"], ranged: ["遠程風箏", "Ranged Kite", "遠距離維持"] };
+      for (const b of engageGrid.querySelectorAll("button")) if (en[b.dataset.val]) b.textContent = tl(...en[b.dataset.val]);
     }
     if (asScopeGrid) {
       const sn = { new: ["僅賣本場新掉落", "New Drops Only", "今回ドロップのみ"], all: ["全背包掃描", "Full Inventory", "全所持品"] };
@@ -2707,6 +2859,7 @@
     setActiveGrid(posGrid, state.fabPos);
     setActiveGrid(crowdGrid, state.crowdEscape);
     setActiveGrid(t3Grid, state.autoT3Totem);
+    setActiveGrid(engageGrid, state.engageStyle);
     setActiveGrid(asScopeGrid, state.autoSellScope);
 
     if (chkAutoPick) chkAutoPick.checked = state.autoPick;
@@ -3108,7 +3261,7 @@
     modalEl.innerHTML = `
       <div id="ro-ap-panel">
         <div class="ro-ap-head">
-          <div class="ro-ap-title" id="ro-ap-title">🔁 自動掛機 v2.6（獨立模組）</div>
+          <div class="ro-ap-title" id="ro-ap-title">🔁 自動掛機 v2.7（獨立模組）</div>
           <button type="button" class="ro-ap-close" id="ro-ap-close">✕</button>
         </div>
 
@@ -3152,6 +3305,8 @@
           <div class="ro-ap-grid" id="ro-ap-crowd-grid" style="margin-bottom:8px;"></div>
           <div class="ro-ap-sub-lbl" id="ro-ap-lbl-t3">🗿 自動拆薩滿圖騰／殺薩滿：</div>
           <div class="ro-ap-grid" id="ro-ap-t3-grid" style="margin-bottom:8px;"></div>
+          <div class="ro-ap-sub-lbl" id="ro-ap-lbl-engage">⚔️ 交戰距離風格：</div>
+          <div class="ro-ap-grid" id="ro-ap-engage-grid" style="margin-bottom:8px;"></div>
           <label class="ro-ap-chk"><input type="checkbox" id="ro-ap-autobell" /><span></span></label>
           <label class="ro-ap-chk"><input type="checkbox" id="ro-ap-autopickup" /><span></span></label>
           <div class="ro-ap-sub-chks">
@@ -3272,6 +3427,7 @@
     posGrid = document.getElementById("ro-ap-pos-grid");
     crowdGrid = document.getElementById("ro-ap-crowd-grid");
     t3Grid = document.getElementById("ro-ap-t3-grid");
+    engageGrid = document.getElementById("ro-ap-engage-grid");
     asScopeGrid = document.getElementById("ro-ap-as-scope-grid");
     chkAutoDodge = document.getElementById("ro-ap-autododge");
     chkAutoSellEn = document.getElementById("ro-ap-autosell-en");
@@ -3318,6 +3474,7 @@
     buildButtons(posGrid, ["bl", "br2", "br", "tr", "tl", "tc"], (v) => { state.fabPos = v; });
     buildButtons(crowdGrid, ["off", "urgent", "active"], (v) => { state.crowdEscape = v; });
     buildButtons(t3Grid, ["off", "nearest", "totem", "caster"], (v) => { state.autoT3Totem = v; });
+    buildButtons(engageGrid, ["auto", "melee", "ranged"], (v) => { state.engageStyle = v; });
     buildButtons(asScopeGrid, ["new", "all"], (v) => { state.autoSellScope = v; });
 
     let activeApTab = "loop";
