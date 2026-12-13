@@ -25,7 +25,7 @@
     "desc": "Hook Dr(a) drop multiplier (adapted to upstream 1.7.0 1-arg signature)",
     "marker": "window.__roToolbox?.calcDrop",
     "find": "function Dr(a){return DT(a)}function DT(a){",
-    "replace": "function Dr(a){const dt=DT(a);return window.__roToolbox?.calcDrop?window.__roToolbox.calcDrop(dt,a,void 0):dt}function DT(a){"
+    "replace": "function Dr(a){const dt=DT(a);return window.__roToolbox?.calcDrop?window.__roToolbox.calcDrop(dt,dt,void 0):dt}function DT(a){"
   },
   {
     "id": "H08_TELEGRAPH",

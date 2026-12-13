@@ -16,5 +16,5 @@
 
 | ID | 模組 | 功能名稱 | 版本 | 最後更新 | 狀態 | 規格檔案 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| `PLG-001` | `plugin` | 主程式橋接層收斂與效能優化 | `1.0` | `2026-12-13 01:07` | `draft` | `specs/plugin/bridge-cleanup.md` |
+| `PLG-001` | `plugin` | 主程式橋接層收斂與效能優化（`st(a)` 快取已於 PR #1 落地，剩 `__roCore` 收斂） | `1.0` | `2026-12-13 22:16` | `draft` | `specs/plugin/bridge-cleanup.md` |
 | `BOT-001` | `bot` | 排除與一般小怪共用的 MVP/Mini 卡片標記 | `1.0` | `2026-12-13 07:21` | `done` | `specs/bot/exclude-shared-mob-cards.md` |

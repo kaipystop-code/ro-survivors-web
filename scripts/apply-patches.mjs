@@ -111,13 +111,30 @@ function runSyntaxCheck() {
   console.log("  [ OK ] Syntax check passed (main-B5fPZH1M.js, toolbox.js, autoplay.js)");
 }
 
+function normalizeSwTemplate(src) {
+  return src
+    .replace(/const SHELL = 'ro-shell-[^']+';/, "const SHELL = 'ro-shell-__SHELL__';")
+    .replace(/const ASSETS = 'ro-assets-[^']+';/, "const ASSETS = 'ro-assets-__ASSETS__';")
+    .replace(/const RELEASE = (?:"[^"]*"|'[^']*');/, "const RELEASE = '__RELEASE__';")
+    .replace(/const PRECACHE = JSON\.parse\(atob\('[^']*'\)\);/, "const PRECACHE = JSON.parse(atob('__PRECACHE__'));");
+}
+
 function updateServiceWorker() {
   if (!fs.existsSync(PRECACHE_PY)) {
     console.error("  [FAIL] scripts/precache.py not found");
     process.exit(1);
   }
   console.log("\n[apply-patches] Filling sw.js via scripts/precache.py...");
-  const rendered = execFileSync("python3", [PRECACHE_PY, "--root", FRONTEND_DIR], { encoding: "utf8" });
+  const originalSw = fs.readFileSync(SW_JS, "utf8");
+  const normalizedSw = normalizeSwTemplate(originalSw);
+  const needsTempRestore = normalizedSw !== originalSw;
+  let rendered;
+  try {
+    if (needsTempRestore) fs.writeFileSync(SW_JS, normalizedSw, "utf8");
+    rendered = execFileSync("python3", [PRECACHE_PY, "--root", FRONTEND_DIR], { encoding: "utf8" });
+  } finally {
+    if (needsTempRestore) fs.writeFileSync(SW_JS, originalSw, "utf8");
+  }
   if (!DRY_RUN) {
     fs.writeFileSync(SW_JS, rendered, "utf8");
   }

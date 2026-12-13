@@ -391,8 +391,15 @@
     }
   }
 
+  function safeMult(v, fallback = 1) {
+    const n = Number(v);
+    return Number.isFinite(n) && n >= 0 ? n : fallback;
+  }
+
   function computeEffectiveDrop(dt, orig, isBoss = false) {
-    const base = state.noSpeedPenalty ? dt : orig;
+    const ndt = safeMult(dt, 1);
+    const norig = safeMult(orig, ndt);
+    const base = state.noSpeedPenalty ? ndt : norig;
     if (isBoss && state.bossDrop !== null) return base * state.bossDrop;
     return state.drop !== null ? base * state.drop : base;
   }
@@ -419,9 +426,11 @@
       return state.speed !== null ? state.speed : origSpeed;
     },
     calcDrop(dt, orig, pace, diff, enemy) {
-      lastDifficultyInfo = { dt, orig, pace };
+      const ndt = safeMult(dt, 1);
+      const norig = safeMult(orig, ndt);
+      lastDifficultyInfo = { dt: ndt, orig: norig, pace };
       const isBoss = Boolean(enemy?.def?.boss);
-      return computeEffectiveDrop(dt, orig, isBoss);
+      return computeEffectiveDrop(ndt, norig, isBoss);
     },
     isSkipReveal() {
       return state.skipReveal;
@@ -1783,7 +1792,8 @@
   }
 
   function formatMult(val) {
-    return `×${val.toFixed(2)} (${Math.round(val * 100)}%)`;
+    const n = safeMult(val, 1);
+    return `×${n.toFixed(2)} (${Math.round(n * 100)}%)`;
   }
 
   function mountUI() {
@@ -1791,6 +1801,17 @@
 
     const style = document.createElement("style");
     style.textContent = `
+      body::before {
+        content: "";
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: env(safe-area-inset-top, 0px);
+        background: #000000;
+        z-index: 99997;
+        pointer-events: none;
+      }
       #ro-tb-root {
         position: fixed;
         z-index: 99999;
@@ -2080,7 +2101,7 @@
     modal.innerHTML = `
       <div id="ro-tb-panel">
         <div class="ro-tb-head">
-          <div class="ro-tb-title">⚙️ 單機外掛工具箱 v1.30</div>
+          <div class="ro-tb-title">⚙️ 單機外掛工具箱 v1.31</div>
           <button class="ro-tb-close" id="ro-tb-close" type="button">✕</button>
         </div>
 
@@ -2260,6 +2281,14 @@
     document.body.appendChild(modal);
 
     const TOOLBOX_CHANGELOG = [
+      {
+        ver: "v1.31",
+        date: "2026-12-13",
+        items: [
+          ["修正", "修正同步上游 1.7.0 後掉率顯示 NaN，並解決因此導致工具箱第二次打不開與戰鬥暫停卡死的問題。", "Fixed NaN drop rate display after upstream 1.7.0 sync, which also caused the Toolbox to fail reopening and freeze battle.", "1.7.0同期後のドロップ率NaN表示と、それに伴うツール箱が2回目以降開けない・戦闘停止の不具合を修正。"],
+          ["修正", "還原 iOS 主畫面純黑狀態列設定並注入頂部純黑安全區遮罩，消除直立上方霧化（請刪除舊主畫面捷徑後重新加入一次）。", "Restored solid black iOS status bar settings and injected top safe-area mask to prevent portrait top blur (re-add Home Screen shortcut).", "iOSホーム画面起動時の純黒ステータスバー設定を復元し、上部ぼかしを防止しました。"],
+        ],
+      },
       {
         ver: "v1.30",
         date: "2026-12-12",
@@ -2852,8 +2881,12 @@
         state.seenChangelogVer = latestVer;
         saveState();
       }
-      refreshUI();
       modal.classList.add("open");
+      try {
+        refreshUI();
+      } catch (err) {
+        console.warn("[toolbox] refreshUI error:", err);
+      }
     };
     const closeModal = () => {
       modalOpen = false;

@@ -24,6 +24,6 @@
 - 動工修改程式碼前，必須對照 `specs/FEATURES.md` 與實際原始碼確認現況（欄位名稱、橋接方法是否已存在等）；若發現規格與既有程式碼有衝突或重複實作風險，**先停下來列出差異向使用者確認**。
 - 實作過程中：
   1. 將 `specs/STATUS.md` 對應列改為 `in_progress`
-  2. 依規格實作並保持主程式 `main-B5fPZH1M.js` 改動最小化
-  3. **專案必跑收尾檢查**：凡修改 `ro-survivors-frontend-2026-12-02/` 內快取檔案，必須同步更新 `ro-survivors-frontend-2026-12-02/sw.js` 的 `PRECACHE` 檔案大小與 `SHELL`（`tb<N>`）版本號，並執行 `node --check` 驗證語法（必要時補充／執行單元測試）
+  2. 依規格實作並保持主程式 `main-B5fPZH1M.js` 改動最小化；若需修改主程式橋接點，**必須同步更新 `scripts/patches.json`**，禁止只手動硬改 minified 檔
+  3. **專案必跑收尾檢查**：凡修改 `ro-survivors-frontend-2026-12-02/` 或 `scripts/patches.json`，必須執行 `node scripts/apply-patches.mjs --update-sw`（由 `scripts/precache.py` 自動重算 `sw.js`，不再手動編輯 `sw.js`）與 `node scripts/apply-patches.mjs --check`，並執行 `node --check` 驗證語法（必要時補充／執行單元測試）
   4. 完成後將 `specs/STATUS.md` 狀態改為 `done`，並將新增或變更的功能、檔案路徑與主要介面回填更新至 `specs/FEATURES.md`
