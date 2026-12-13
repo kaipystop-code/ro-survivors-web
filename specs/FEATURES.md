@@ -3,7 +3,7 @@
 > 本表盤點專案目前已完成的功能、對應程式碼路徑與主要介面／函式。  
 > 任何新增或變更功能於實作完成後，必須同步回填更新此檔。
 
-最後盤點日期：2026-12-13（對應快取版本 `ro-shell-a92db158671c-tb62`）
+最後盤點日期：2026-12-13（對應快取版本 `ro-shell-a92db158671c-tb63`）
 
 ## 一、自動掛機模組（`autoplay.js` / `specs/bot/`）
 
@@ -32,7 +32,7 @@
 
 | 功能 ID | 功能名稱 | 對應程式碼路徑 | 主要介面/函式 | 目前版本 | 備註 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `BRIDGE-AUTOPLAY` | 掛機橋接掛鉤（選牌、大鐘、紅區、結算、職業清單） | `ro-survivors-frontend-2026-12-02/build/main-B5fPZH1M.js` | `window.__roAutoplay.bind`（`getClassContext`, `replayLastStage`, `getChestSchema`, `getPerksCap`）、`dE`、`uE`、`ke()`→`onTelegraph`、`onRunEnd` | `tb62` | `getClassContext` 統一使用基礎職業 `ch.job` 並檢查大廳 `ce.classDef.id`；`onRunEnd` 透過 `dg[mid]` + `rq`/`iq` 計算 `cardRank` |
+| `BRIDGE-AUTOPLAY` | 掛機橋接掛鉤（選牌、大鐘、紅區、結算、職業清單） | `ro-survivors-frontend-2026-12-02/build/main-B5fPZH1M.js` | `window.__roAutoplay.bind`（`getClassContext`, `replayLastStage`, `getChestSchema`, `getPerksCap`）、`dE`、`uE`、`ke()`→`onTelegraph`、`onRunEnd` | `tb63` | `getClassContext` 統一使用基礎職業 `ch.job` 並檢查大廳 `ce.classDef.id`；`onRunEnd` 透過 `dg[mid]` + `rq`/`iq` 計算 `cardRank` 並以 `mobCards` 動態排除一般小怪共用卡（`BOT-001`） |
 | `BRIDGE-TOOLBOX` | 工具箱帳號與屬性橋接 | `ro-survivors-frontend-2026-12-02/build/main-B5fPZH1M.js` | `window.__roToolbox.bindAccount`（`Pt`, `Yo`, `Jv`, `jE`, `getLang`, `skillName`） | `tb62` | 提供工具箱語言、技能名與帳號存檔讀寫 |
 | `BRIDGE-SHOP` | 賣裝橋接介面 | `ro-survivors-frontend-2026-12-02/build/main-B5fPZH1M.js` | `window.__roShopBridge`（`getSellPrice`, `getTier`, `getEquippedUids`, `getAccount`, `saveAccount`, `isStarter`） | `tb62` | 供工具箱一鍵賣裝與掛機結算自動賣裝共用 |
 | `BRIDGE-SMITH` | 衝裝與穿脫橋接介面 | `ro-survivors-frontend-2026-12-02/build/main-B5fPZH1M.js` | `window.__roSmithBridge`（`getContext`, `isRefinable`, `getRefinableItems`, `getMeta`, `refine`, `toggleEquip`） | `tb62` | 保留原版鐵匠 `WU`；`getMeta` 使用 `af.skill`、`Lo`+`Ao` 可穿判定、`refinable` 標記 |
@@ -41,5 +41,5 @@
 
 | 功能 ID | 功能名稱 | 對應程式碼路徑 | 主要介面/函式 | 目前版本 | 備註 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `INFRA-SW` | Service Worker 離線快取 | `ro-survivors-frontend-2026-12-02/sw.js` | `SHELL`, `PRECACHE` | `tb62` | 每次修改 `ro-survivors-frontend-2026-12-02/` 內快取檔案後必須同步更新大小與 `tb<N>` |
+| `INFRA-SW` | Service Worker 離線快取 | `ro-survivors-frontend-2026-12-02/sw.js` | `SHELL`, `PRECACHE` | `tb63` | 每次修改 `ro-survivors-frontend-2026-12-02/` 內快取檔案後必須同步更新大小與 `tb<N>` |
 | `INFRA-PAGES` | GitHub Pages 自動部署 | `.github/workflows/pages.yml` | `workflow_dispatch` / push to `main` | — | 僅部署 `ro-survivors-frontend-2026-12-02/**`（不含 `specs/` 與 `.agents/`） |
