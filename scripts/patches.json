@@ -1,0 +1,149 @@
+[
+  {
+    "id": "H01_CORE_BRIDGES",
+    "desc": "Bind __roToolbox, __roShopBridge, and __roAutoplay core APIs",
+    "marker": "window.__roToolbox?.bindAccount?.",
+    "find": "let Qm=null,Pw=-1,cx=0;const UI=3;",
+    "replace": "let Qm=null,Pw=-1,cx=0;const UI=3;window.__roToolbox?.bindAccount?.({Pt,Yo,Jv,jE,getLang:()=>Be.lang,skillName:id=>d((we[id]?.name)??id)});window.__roShopBridge={getSellPrice:it=>Kd(it),getTier:it=>En(it),getEquippedUids:()=>new Set(Zm().keys()),getAccount:()=>Pt(),saveAccount:acc=>Yo(acc),isStarter:it=>!Ae[it?.itemId]||!!Ae[it.itemId].starter};window.__roAutoplay?.bind?.({getLang:()=>Be.lang,stageName:id=>{try{return Th(id)}catch{return id}},skillName:id=>{try{return d((we[id]?.name)??id)}catch{return id}},skillKind:id=>we[id]?.kind||\"\",getPerksCap:()=>{try{return _I()}catch{return null}},getChestSchema:()=>{try{return{slots:Hi.map(sl=>({id:sl.id,name:sl.name})),items:Object.values(Rs).map(it=>({id:it.id,slot:it.slot,name:d(it.name||it.id)}))}}catch{return{slots:[],items:[]}}},getClassContext:()=>{const map=new Map();const addCls=(cid,cname,scaling,learned,basicId)=>{if(!cid)return;const seen=new Set();const skills=[];const pushSk=(id,isBasic)=>{if(!id||seen.has(id))return;seen.add(id);let nm=id;try{nm=d((we[id]?.name)??id)}catch{}skills.push({id,name:nm,kind:we[id]?.kind||\"\",isBasic:Boolean(isBasic)});};if(basicId)pushSk(basicId,!0);try{for(const x of VE(cid,learned||[]))pushSk(x.id,!1)}catch{}map.set(cid,{classId:cid,className:cname||cid,scaling:scaling||\"\",skills});};let activeId=null;try{if(W&&W.classDef){activeId=W.classDef.id;addCls(W.classDef.id,W.jobLabel||d(W.classDef.name),W.classDef.scaling,W.loadout?.learned,W.weaponBasic)}else if(typeof ce!==\"undefined\"&&ce&&ce.classDef){activeId=ce.classDef.id}}catch{}try{for(const ch of js()||[]){const cid=ch.job;if(!cid)continue;const def=_e(cid),pdef=ch.promotion?_e(ch.promotion):def;if(!activeId&&((Ht&&Ht.id===ch.id)||(window.__roApLast&&window.__roApLast.charId===ch.id)))activeId=cid;if(!map.has(cid))addCls(cid,(pdef?d(pdef.name):def?d(def.name):cid),def?.scaling||\"\",ch.learned||[],bj((Y5(ch,\"weapon\")?.wtype)??bb(ch)))}}catch{}if(!activeId&&map.size)activeId=[...map.keys()][0];return{activeClassId:activeId,classes:[...map.values()]};},replayLastStage:()=>{const r=window.__roApLast;if(!r||r.isCoop||r.isEndless||r.isStory||!r.charId||!r.stageId)return!1;const ch=st(r.charId);if(!ch)return!1;try{ve(\"npc-dialog\")}catch{}try{ve(\"gameover\")}catch{}try{cl()}catch{}try{Ws()}catch{}return Zi(ch,void 0,r.diff?{...r.diff}:Nr(),r.stageId),!0}});"
+  },
+  {
+    "id": "H02_OFFLINE_MS008",
+    "desc": "Allow offline MS-008 claim hook in eB()",
+    "marker": "window.__roToolbox?.claimMs008",
+    "find": "async function eB(a){if(!se||Mt())return null;",
+    "replace": "async function eB(a){if((!se||Mt())&&window.__roToolbox?.claimMs008){return window.__roToolbox.claimMs008()}if(!se||Mt())return null;"
+  },
+  {
+    "id": "H03_OFFLINE_DARK_SNAKE",
+    "desc": "Allow offline Louyang Dark Snake rare roll in tB()",
+    "marker": "window.__roToolbox.rollDarkSnake",
+    "find": "async function tB(){if(!se||Mt())return!1;",
+    "replace": "async function tB(){if((!se||Mt())&&window.__roToolbox?.isLouyangOnline?.()){return window.__roToolbox.rollDarkSnake(dT())}if(!se||Mt())return!1;"
+  },
+  {
+    "id": "H07_DROP_RATE_DR",
+    "desc": "Hook Dr(a) drop multiplier (adapted to upstream 1.7.0 1-arg signature)",
+    "marker": "window.__roToolbox?.calcDrop",
+    "find": "function Dr(a){return DT(a)}function DT(a){",
+    "replace": "function Dr(a){const dt=DT(a);return window.__roToolbox?.calcDrop?window.__roToolbox.calcDrop(dt,a,void 0):dt}function DT(a){"
+  },
+  {
+    "id": "H08_TELEGRAPH",
+    "desc": "Notify __roAutoplay on boss red-zone telegraph",
+    "marker": "window.__roAutoplay?.onTelegraph?.",
+    "find": ".purple;r&&i.setTint(.68,.38,1),i.alpha=0;let l=0,c=-1,u=!1;a.addFx(",
+    "replace": ".purple;r&&i.setTint(.68,.38,1),i.alpha=0;let l=0,c=-1,u=!1;window.__roAutoplay?.onTelegraph?.(a,{boss:e,shape:t,duration:s,isActive:()=>c<0&&!e.dead&&!e.removed,timeLeft:()=>Math.max(0,s-l)});a.addFx("
+  },
+  {
+    "id": "H09_MOONLIGHT_BELL",
+    "desc": "Notify __roToolbox & __roAutoplay on Moonlight Flower bell",
+    "marker": "window.__roToolbox?.onMoonlightBell?.",
+    "find": "const m=new be;m.addChild(h);let f=0,g=Math.ceil(a),y=!1,p=!1;return t.addFx(",
+    "replace": "const m=new be;m.addChild(h);let f=0,g=Math.ceil(a),y=!1,p=!1;window.__roToolbox?.onMoonlightBell?.(t,{boss:s,x:i,y:r,safeR:Sp,bell:l,secs:a,getSubBoss:()=>u,isTolled:()=>y,Container:be});window.__roAutoplay?.onMoonlightBell?.(t,{boss:s,x:i,y:r,safeR:Sp,bell:l,secs:a,getSubBoss:()=>u,isTolled:()=>y});return t.addFx("
+  },
+  {
+    "id": "H11_CARD_CAP_AND_JEWEL",
+    "desc": "Card drop cap per type + offline T3 jewel drop",
+    "marker": "window.__roToolbox?.canDropCard",
+    "find": "o&&ge()<u&&(this.difficulty.easy!==1||this.easyCards++<SN)&&this.dropPickup(\"card\",e.x-14,e.y+4,0,o,Gn),this.serverDrops&&this.dropCap&&!this.isStory&&!r.length&&this.mysteryDrop(e,o,c,i);",
+    "replace": "o&&ge()<u&&(this.difficulty.easy!==1||this.easyCards++<SN)&&(!window.__roToolbox?.canDropCard||window.__roToolbox.canDropCard(this,o,e))&&this.dropPickup(\"card\",e.x-14,e.y+4,0,o,Gn),this.serverDrops&&this.dropCap&&!this.isStory&&!r.length&&this.mysteryDrop(e,o,c,i);!this.serverDrops&&window.__roToolbox?.isT3Jewel?.()&&!!e.def.boss&&!this.isStory&&!r.length&&this.itemTier()>=L5&&(()=>{const Jh=Math.max(1,e.def.lootRolls??1),Jo=this.difficulty.easy===1;for(let Jf=0;Jf<Jh;Jf++){if(ge()>=(Jo?Kl:m_))continue;const Ji=fw.g,Jr=ge(),Jl=Math.round(Math.max(0,Math.min(vP,this.stats.discovery))*1e3),Jc=e.def.boss===\"mvp\"?Fr:iy,Ju=jk(ge(),GS,Jc,Jl/1e3,Jo),Jk=f_({color:\"g\",what:Ji[Math.min(Ji.length-1,Math.floor(Jr*Ji.length))],quality:Ju});window.__roToolbox.saveJewel?.(Jk);this.dropPickup(\"drop\",e.x+(Jr*7%1-.5)*60,e.y-10,2,0,Ju,e.def.id);const Jm=this.pickups[this.pickups.length-1];Jm?.kind===\"drop\"&&(Jm.jewel=Jk)}})();"
+  },
+  {
+    "id": "H12_BOSS_GEAR_CAP",
+    "desc": "Boss gear drop hook (adapted to upstream 1.7.0 lootRolls loop)",
+    "marker": "window.__roToolbox?.canDropBossGear",
+    "find": "for(let roll=0;roll<rolls;roll++){\n      for(const gear of gearTable){",
+    "replace": "for(let roll=0;roll<rolls;roll++){\n      for(const gear of gearTable){\n        if(f&&window.__roToolbox?.canDropBossGear&&!window.__roToolbox.canDropBossGear(this,e))break;"
+  },
+  {
+    "id": "H13_BALL_PICKUP",
+    "desc": "Dragon ball pickup counter hook",
+    "marker": "window.__roToolbox?.onBallPickup",
+    "find": "case\"ball\":{\n  if(s)break;",
+    "replace": "case\"ball\":{\n  if(s)break;window.__roToolbox?.onBallPickup?.(e.value);"
+  },
+  {
+    "id": "H14_SKIP_REVEAL_GEAR",
+    "desc": "Skip gear reveal animation when enabled (preserves sharedPartyLoot)",
+    "marker": "isSkipReveal?.()){H.play(\"bs_refinesuccess\",.45),this.events.onLoot(`${(Ue[n]",
+    "find": "H.play(\"bs_refinesuccess\",.5),t?.sharedPartyLoot||(this.state=\"reveal\"),this.events.onDrop({kind:\"gear\",id:e.ref,quality:n,affixes:l,tier:i,...r?{unid:!0}:{},...t})}break;",
+    "replace": "if(window.__roToolbox?.isSkipReveal?.()){H.play(\"bs_refinesuccess\",.45),this.events.onLoot(`${(Ue[n]??Ue[0]).name}: ${kt(e.ref)}`,n);break}H.play(\"bs_refinesuccess\",.5),t?.sharedPartyLoot||(this.state=\"reveal\"),this.events.onDrop({kind:\"gear\",id:e.ref,quality:n,affixes:l,tier:i,...r?{unid:!0}:{},...t})}break;"
+  },
+  {
+    "id": "H15_SKIP_REVEAL_CARD",
+    "desc": "Skip card reveal animation when enabled (preserves sharedPartyLoot)",
+    "marker": "isSkipReveal?.()){H.play(\"bs_refinesuccess\",.45),this.events.onLoot(`¡${jt(",
+    "find": "H.play(\"bs_refinesuccess\",.5),t?.sharedPartyLoot||(this.state=\"reveal\"),this.events.onDrop({kind:\"card\",id:e.ref,quality:Math.max(0,e.quality),affixes:[],...t});break;",
+    "replace": "if(window.__roToolbox?.isSkipReveal?.()){H.play(\"bs_refinesuccess\",.45),this.events.onLoot(`¡${jt(e.ref)}!`,Gn);break}H.play(\"bs_refinesuccess\",.5),t?.sharedPartyLoot||(this.state=\"reveal\"),this.events.onDrop({kind:\"card\",id:e.ref,quality:Math.max(0,e.quality),affixes:[],...t});break;"
+  },
+  {
+    "id": "H16_SKIP_REVEAL_EGG",
+    "desc": "Skip egg reveal animation when enabled (preserves sharedPartyLoot)",
+    "marker": "isSkipReveal?.()){H.play(\"bs_refinesuccess\",.45),this.events.onLoot(`${d(\"Huevo de pet\")}",
+    "find": "H.play(\"bs_refinesuccess\",.5),t?.sharedPartyLoot||(this.state=\"reveal\"),this.events.onDrop({kind:\"egg\",id:e.ref,quality:Math.max(0,e.quality),affixes:[],...t});break;",
+    "replace": "if(window.__roToolbox?.isSkipReveal?.()){H.play(\"bs_refinesuccess\",.45),this.events.onLoot(`${d(\"Huevo de pet\")}: ${kt(e.ref)}`,Gn);break}H.play(\"bs_refinesuccess\",.5),t?.sharedPartyLoot||(this.state=\"reveal\"),this.events.onDrop({kind:\"egg\",id:e.ref,quality:Math.max(0,e.quality),affixes:[],...t});break;"
+  },
+  {
+    "id": "H19_SMART_PICKER",
+    "desc": "Hook dE/uE for smart level-up and chest card picking",
+    "marker": "window.__roAutoplay?.pickLevelCard",
+    "find": "function dE(a,e){for(const t of e)if(a.focused.has(t.id))return t;return e[Math.floor(Math.random()*e.length)]}function uE(a,e){for(const t of e)if(a.focusedItems.has(t.item))return t;",
+    "replace": "function dE(a,e){const p=window.__roAutoplay?.pickLevelCard?.(a,e);if(p)return p;for(const t of e)if(a.focused.has(t.id))return t;return e[Math.floor(Math.random()*e.length)]}function uE(a,e){const p=window.__roAutoplay?.pickChestCard?.(a,e);if(p)return p;for(const t of e)if(a.focusedItems.has(t.item))return t;"
+  },
+  {
+    "id": "H20_TICK_AND_SPEED",
+    "desc": "Frame tick hook for toolbox HUD, autoplay loop, pause, and speed multiplier",
+    "marker": "window.__roToolbox?.tickStats",
+    "find": "try{Ko?Ko.frame(u.deltaMS/1e3):!er&&(Ot||!W.world3d.loading)&&W.advance(u.deltaMS/1e3*(tr>0&&W.endless?lW(W):qc)),NV(W),Ot==null||Ot.update(u.deltaMS/1e3);",
+    "replace": "try{Ko?Ko.frame(u.deltaMS/1e3):!er&&(Ot||!W.world3d.loading)&&(window.__roToolbox?.tickStats?.(W),window.__roAutoplay?.onTick?.(W),W.advance(u.deltaMS/1e3*(window.__roAutoplay?.isPaused?.()?0:(window.__roToolbox?.getSpeed?window.__roToolbox.getSpeed(tr>0&&W.endless?lW(W):qc):tr>0&&W.endless?lW(W):qc)))),NV(W),Ot==null||Ot.update(u.deltaMS/1e3);"
+  },
+  {
+    "id": "H21_SMITH_AND_ENCHANTER",
+    "desc": "Mount __roSmithBridge (with PLG-001 cached st(a)), smith modal intercept, and enchanter NPC",
+    "marker": "window.__roSmithBridge=",
+    "find": "ce.addNpc(\"smith\",\"npc_smith\",d(\"Herrero Hollgrehenn\"),d(\"Hablar con el herrero\"),652,408,3,()=>WU(a,()=>void tc(a)))",
+    "replace": "(()=>{const __skJobCache=new Map();const __getSkillJob=skId=>{if(!skId)return\"basic\";if(__skJobCache.has(skId))return __skJobCache.get(skId);for(const jb of[\"swordsman\",\"thief\",\"mage\",\"archer\",\"acolyte\",\"merchant\"]){try{for(const x of VE(jb,[]))__skJobCache.set(x.id,jb)}catch{}}return __skJobCache.get(skId)||\"basic\";};window.__roSmithBridge={getContext:()=>({char:st(a),account:Pt(),maxRefine:zs,safeRefine:j_()}),isRefinable:it=>{const ch=st(a);return Boolean(ch&&it&&Ae[it.itemId]&&au(Ae[it.itemId])&&!nu(ch).has(it.uid))},getRefinableItems:()=>{const ch=st(a);if(!ch||!Array.isArray(ch.inventory))return[];const oth=nu(ch),out=[];for(const it of ch.inventory){if(it&&Ae[it.itemId]&&!oth.has(it.uid))out.push({it,meta:window.__roSmithBridge.getMeta(it,ch)})}return out},getMeta:(it,_ch)=>{const ch=_ch||st(a),def=Ae[it.itemId],sk=au(def)||\"\",rf=it.refine??0,nx=Math.min(zs,rf+1),oreId=sk?pb(sk,nx):0;let oreNm=oreId?String(oreId):\"\";if(oreId)try{oreNm=d(kt(oreId))}catch{}const primSet=new Set([\"str\",\"agi\",\"vit\",\"int\",\"dex\",\"luk\"]);let prim=\"\",primVal=-Infinity;for(const af of(it.affixes||[])){if(af&&primSet.has(af.stat)&&Number(af.value)>primVal){primVal=Number(af.value);prim=af.stat}}let skAff=null,skGroup=\"basic\";for(const af of(it.affixes||[])){if(af&&(af.stat===\"skill\"||af.stat===\"basic\")){const skId=af.skill||af.skillId||\"\";const gid=af.stat===\"basic\"?\"basic\":__getSkillJob(skId);skGroup=gid;let lbl=af.stat===\"basic\"?d(\"Ataque básico\"):skId;if(af.stat!==\"basic\"&&skId){try{lbl=d(we[skId]?.name||skId)}catch{lbl=skId}}skAff={stat:af.stat,skillId:skId,value:af.value,jobGroup:gid,label:lbl};break}}let jobs=[];try{jobs=TL(def)||[]}catch{}return{tier:En(it),name:ea(it),def,slotKind:sk,slotCategory:def?.slot||\"\",refinable:Boolean(sk),equipped:Jn(ch,it.uid),wearable:Boolean(Lo(ch,it)&&Ao(ch,def)),allowedJobs:jobs,gs:Xo(it,ch.job),rateNext:sk?ic(rf+1):0,oreId,oreName:oreNm,statsNow:kn(it,rf),statsNext:kn(it,nx),primaryStat:prim,skillJobGroup:skGroup,skillAffix:skAff}},toggleEquip:uid=>{const ch=st(a),it=ch?.inventory?.find(x=>x.uid===uid),def=it&&Ae[it.itemId];if(!ch||!it||!def)return{ok:!1};if(Jn(ch,uid)){for(const[sl,u]of Object.entries(ch.equipped||{}))u===uid&&hI(ch,sl);io(ch);tc(a);return{ok:!0,equipped:!1}}if(!Lo(ch,it)||!Ao(ch,def))return{ok:!1,reason:\"unwearable\"};X5(ch,uid);io(ch);tc(a);return{ok:!0,equipped:Jn(ch,uid)}},refine:uid=>{const ch=st(a),E=ch?.inventory?.find(x=>x.uid===uid),sk=E&&au(Ae[E.itemId]);if(!E||!sk||(E.refine??0)>=zs)return{ok:!1,reason:\"max\"};const C=pb(sk,(E.refine??0)+1),L=Pt();if(!(L.materials?.[C]>0))return{ok:!1,reason:\"no_ore\"};L.materials[C]--;if(L.materials[C]<=0)delete L.materials[C];Yo(L);const oldName=ea(E),ok=D_(E);if(ok){H.ui(\"bs_refinesuccess\",.6);io(ch);tc(a);return{ok:!0,broken:!1,newRefine:E.refine??0,name:ea(E)}}else{H.ui(\"bs_refinefailed\",.6);J5(ch,E.uid);io(ch);tc(a);return{ok:!1,broken:!0,oldName}}}};})(),ce.addNpc(\"smith\",\"npc_smith\",d(\"Herrero Hollgrehenn\"),d(\"Hablar con el herrero\"),652,408,3,()=>window.__roToolbox?.shouldReplaceSmith?.()?window.__roToolbox.openSmith():WU(a,()=>void tc(a))),ce.addNpc(\"enchanter\",\"npc_minister\",\"附魔重鑄師\",\"與附魔重鑄師交談\",250,352,2,()=>window.__roToolbox?.openEnchanter?.({char:st(a),getAccount:()=>Pt(),save:d=>Yo(d),refresh:()=>void tc(a),itemInfo:i8,itemName:ea,tierOf:En,refineMult:r=>ed(r)}))"
+  },
+  {
+    "id": "H22_STAGE_START",
+    "desc": "Record last stage info into __roApLast and notify __roAutoplay.onStageStart",
+    "marker": "window.__roApLast={charId:",
+    "find": "c&&!i&&(!Pu(a)||Wc(a)<=0))return void os(a.id);let u=null,h=null;",
+    "replace": "c&&!i&&(!Pu(a)||Wc(a)<=0))return void os(a.id);if(a&&a.id&&a.id!==\"dev\"&&!i){window.__roApLast={charId:a.id,diff:(e&&e.difficulty)?{...e.difficulty}:(t?{...t}:Nr()),stageId:s,isCoop:Boolean(n),isEndless:c,isStory:Boolean(pt[s]?.story)};window.__roAutoplay?.onStageStart?.(window.__roApLast);}let u=null,h=null;"
+  },
+  {
+    "id": "H24_POPUP_LEVELUP",
+    "desc": "Popup-then-auto-pick support in onLevelUp",
+    "marker": "onPopupPick?.(\"level\"",
+    "find": "const E={onLevelUp:T=>{const q=W;if(q.autoPick){queueMicrotask(()=>{W!==q||q.state!==\"levelup\"||q.pendingLevelUps<=0||(q.choose(dE(q,T)),q.state!==\"levelup\"&&Ts())});return}Gw(q,T,j=>{q.pickShield(cE),q.choose(j)},void 0,()=>{q.autoPick=!0,rf(),ve(\"skill-tip\");const j=q.hand&&\"level\"in q.hand?q.hand.level:T;q.choose(dE(q,j)),q.state!==\"levelup\"&&Ts()}),Ts()}",
+    "replace": "const E={onLevelUp:T=>{const q=W,pp=window.__roAutoplay?.shouldPopupPick?.();if(q.autoPick&&!pp){queueMicrotask(()=>{W!==q||q.state!==\"levelup\"||q.pendingLevelUps<=0||(q.choose(dE(q,T)),q.state!==\"levelup\"&&Ts())});return}Gw(q,T,j=>{q.pickShield(cE),q.choose(j)},void 0,()=>{q.autoPick=!0,rf(),ve(\"skill-tip\");const j=q.hand&&\"level\"in q.hand?q.hand.level:T;q.choose(dE(q,j)),q.state!==\"levelup\"&&Ts()}),q.autoPick&&pp&&window.__roAutoplay?.onPopupPick?.(\"level\",q,()=>{W===q&&q.state===\"levelup\"&&q.pendingLevelUps>0&&(rf(),ve(\"skill-tip\"),q.choose(dE(q,q.hand&&\"level\"in q.hand?q.hand.level:T)),q.state!==\"levelup\"&&Ts())}),Ts()}"
+  },
+  {
+    "id": "H25_POPUP_DEITY",
+    "desc": "Autoplay deity preference hook (preserves upstream wantsAutoDeity & Auto Deity bar)",
+    "marker": "window.__roAutoplay?.shouldAutoDeity",
+    "find": "onSkillDeity:T=>{const q=W;if(wantsAutoDeity(q)){queueMicrotask(()=>{if(W!==q||q.state!==\"levelup\"||!q.needsSkillDeity())return;const N=pickSkillDeity(q,q.skillDeitySkills());N&&(q.chooseSkillDeity(N),q.state!==\"levelup\"&&Ts())});return}",
+    "replace": "onSkillDeity:T=>{const q=W,ad=wantsAutoDeity(q)||!!window.__roAutoplay?.shouldAutoDeity?.();if(ad){queueMicrotask(()=>{if(W!==q||q.state!==\"levelup\"||!q.needsSkillDeity())return;const N=window.__roAutoplay?.pickDeity?.(q,T)??pickSkillDeity(q,q.skillDeitySkills());N&&(q.chooseSkillDeity(N),q.state!==\"levelup\"&&Ts())});return}"
+  },
+  {
+    "id": "H26_POPUP_CHEST",
+    "desc": "Popup-then-auto-pick support in onChest",
+    "marker": "onPopupPick?.(\"chest\"",
+    "find": "onChest:(T,q)=>{const j=W,N=B=>B.filter(U=>{const z=j.runItems.slots.get(U.slot);return!z||z.item===U.item});if(j.autoChest){const B=N(T);if(B.length){queueMicrotask(()=>{W!==j||j.state!==\"levelup\"||(j.chooseChest(uE(j,B)),j.state!==\"levelup\"&&Ts())});return}}const D=B=>{j.pickShield(cE),j.chooseChest(B)},R=()=>{j.autoChest=!0;const B=j.hand&&\"chest\"in j.hand?j.hand.chest:T,U=N(B);if(!U.length)return void _b(j,B,q,D,{fresh:[]});rf(),ve(\"skill-tip\"),j.chooseChest(uE(j,U)),j.state!==\"levelup\"&&Ts()};_b(j,T,q,D,void 0,j.autoChest?void 0:R),Ts()}",
+    "replace": "onChest:(T,q)=>{const j=W,N=B=>B.filter(U=>{const z=j.runItems.slots.get(U.slot);return!z||z.item===U.item}),pp=window.__roAutoplay?.shouldPopupPick?.();if(j.autoChest&&!pp){const B=N(T);if(B.length){queueMicrotask(()=>{W!==j||j.state!==\"levelup\"||(j.chooseChest(uE(j,B)),j.state!==\"levelup\"&&Ts())});return}}const D=B=>{j.pickShield(cE),j.chooseChest(B)},R=()=>{j.autoChest=!0;const B=j.hand&&\"chest\"in j.hand?j.hand.chest:T,U=N(B);if(!U.length)return void _b(j,B,q,D,{fresh:[]});rf(),ve(\"skill-tip\"),j.chooseChest(uE(j,U)),j.state!==\"levelup\"&&Ts()};_b(j,T,q,D,void 0,j.autoChest?void 0:R),j.autoChest&&pp&&window.__roAutoplay?.onPopupPick?.(\"chest\",j,()=>{if(W!==j||j.state!==\"levelup\")return;const B=j.hand&&\"chest\"in j.hand?j.hand.chest:T,U=N(B);U.length&&(rf(),ve(\"skill-tip\"),j.chooseChest(uE(j,U)),j.state!==\"levelup\"&&Ts())}),Ts()}"
+  },
+  {
+    "id": "H27_LOUYANG_ONLINE",
+    "desc": "Allow toolbox to toggle Louyang online rare drop behavior",
+    "marker": "const T=(b||window.__roToolbox?.isLouyangOnline?.())?(L=m.rare)",
+    "find": "const T=b?(L=m.rare)==null?void 0:L.id:void 0;",
+    "replace": "const T=(b||window.__roToolbox?.isLouyangOnline?.())?(L=m.rare)==null?void 0:L.id:void 0;"
+  },
+  {
+    "id": "H28_RUN_END",
+    "desc": "Report run end + BOT-001 cardRank (excluding normal-mob shared cards)",
+    "marker": "window.__roAutoplay?.onRunEnd?.",
+    "find": "(r,a),f&&qe(d(\"Continuará...\"),\"<p>\"+d(\"Has llegado al final de la aventura... por ahora.\")+\"</p><p>\"+d(\"Tu historia continuará muy pronto: los próximos stages llegarán en una nueva actualización.\")+\"</p>\",[{label:d(\"Aceptar\"),primary:!0}])}",
+    "replace": "(r,a),f&&qe(d(\"Continuará...\"),\"<p>\"+d(\"Has llegado al final de la aventura... por ahora.\")+\"</p><p>\"+d(\"Tu historia continuará muy pronto: los próximos stages llegarán en una nueva actualización.\")+\"</p>\",[{label:d(\"Aceptar\"),primary:!0}]),window.__roAutoplay?.onRunEnd?.({win:Boolean(a),abandoned:Boolean(e),stageId:r.stageId,stageName:(()=>{try{return Th(r.stageId)}catch{return r.stageId}})(),time:r.time||0,kills:r.kills||0,lootCount:Array.isArray(r.runLoot)?r.runLoot.length:0,cardCount:Array.isArray(r.runCards)?r.runCards.length:0,eggCount:Array.isArray(r.runEggs)?r.runEggs.length:0,lootItems:Array.isArray(r.runLoot)?r.runLoot.map(x=>{let nm=x.id;try{nm=kt(x.id)}catch{}return{name:nm,q:Number(x.quality)||0,t:Number(x.tier)||1}}):[],cardItems:Array.isArray(r.runCards)?(()=>{const rm=new Map,mobCards=new Set;try{for(const[mid,m]of Object.entries(Xe||{})){const cid=dg?.[mid];if(!m||!cid)continue;const ncid=Number(cid);if(!m.boss){mobCards.add(ncid);continue}if(m.boss===\"mvp\")rm.set(ncid,\"mvp\");else if((m.boss===\"mini\"||m.boss===\"ghostring\")&&rm.get(ncid)!==\"mvp\")rm.set(ncid,\"mini\")}for(const cid of mobCards)rm.delete(cid)}catch{}return r.runCards.map(id=>{let nm=id;try{nm=jt(id)}catch{}const bid=(typeof rq!==\"undefined\"&&rq&&rq[id])||(typeof iq!==\"undefined\"&&iq&&iq[id])||id;return{name:nm,id,cardRank:rm.get(Number(bid))||rm.get(Number(id))||\"\"}})})():[],eggItems:Array.isArray(r.runEggs)?r.runEggs.map(id=>{try{return kt(id)}catch{return id}}):[],isCoop:Boolean(Ot),isStory:Boolean(pt[r.stageId]?.story)})}"
+  }
+]
