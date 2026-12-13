@@ -2,8 +2,8 @@
 id: BOT-002
 title: 跟進上游 1.7.0+：支援 5 格技能上限、進階／覺醒技能清單與 T4 裝備自動賣裝
 version: 1.0
-updated: 2026-12-13 22:45
-status: ready
+updated: 2026-12-13 23:02
+status: done
 depends_on: []
 related_features: [BOT-PICK, BOT-AUTOSELL, BRIDGE-AUTOPLAY, INFRA-PATCH]
 ---

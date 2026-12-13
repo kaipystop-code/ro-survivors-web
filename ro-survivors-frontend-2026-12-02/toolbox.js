@@ -879,6 +879,7 @@
         .ro-sm-t1 { background: rgba(130, 175, 255, 0.25); color: #9fc5ff; }
         .ro-sm-t2 { background: rgba(185, 130, 255, 0.25); color: #d8adff; }
         .ro-sm-t3 { background: rgba(255, 195, 90, 0.28); color: #ffd97d; }
+        .ro-sm-t4 { background: rgba(255, 110, 145, 0.28); color: #ff9ab5; }
         .ro-sm-panel {
           border: 1px solid rgba(255,255,255,0.1); border-radius: 10px; padding: 12px;
           background: rgba(0,0,0,0.24); display: flex; flex-direction: column; gap: 8px;
@@ -966,6 +967,7 @@
         ["leg1", tl("傳說T1", "Leg T1", "伝説T1")],
         ["leg2", tl("傳說T2", "Leg T2", "伝説T2")],
         ["leg3", tl("傳說T3", "Leg T3", "伝説T3")],
+        ["leg4", tl("傳說T4", "Leg T4", "伝説T4")],
         ["relic", tl("神器", "Relic", "神器")],
       ], fQual, (v) => { fQual = v; });
       mkRow(tl("技能", "Skill", "スキル"), [
@@ -1039,6 +1041,7 @@
         if (fQual === "leg1" && !(q === 4 && t === 1)) return false;
         if (fQual === "leg2" && !(q === 4 && t === 2)) return false;
         if (fQual === "leg3" && !(q === 4 && t === 3)) return false;
+        if (fQual === "leg4" && !(q === 4 && t === 4)) return false;
         if (fQual === "relic" && q < 5) return false;
         if (fSkill !== "all" && meta.skillJobGroup !== fSkill) return false;
         if (fStat !== "all" && meta.primaryStat !== fStat) return false;
@@ -1059,7 +1062,7 @@
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = `ro-sm-item${it.uid === selectedUid ? " active" : ""}`;
-        const tCls = meta.tier >= 3 ? "ro-sm-t3" : meta.tier === 2 ? "ro-sm-t2" : "ro-sm-t1";
+        const tCls = meta.tier >= 4 ? "ro-sm-t4" : meta.tier === 3 ? "ro-sm-t3" : meta.tier === 2 ? "ro-sm-t2" : "ro-sm-t1";
         const jobsTxt = (!meta.allowedJobs || !meta.allowedJobs.length)
           ? tl("全職共用", "All Jobs", "全職共用")
           : meta.allowedJobs.map((j) => JOB_NAMES[j] || j).join("/");
@@ -1216,8 +1219,8 @@
       return;
     }
 
-    const BASE_SLOT_COST = { 1: 150, 2: 400, 3: 800 };
-    const BASE_SKILL_COST = { 1: 250, 2: 600, 3: 1200 };
+    const BASE_SLOT_COST = { 1: 150, 2: 400, 3: 800, 4: 1200 };
+    const BASE_SKILL_COST = { 1: 250, 2: 600, 3: 1200, 4: 1800 };
     const MAX_ENCHANT_COUNT = 10;
     const QUALITY_NAMES = [
       tl("普通", "Common", "一般"),
@@ -1397,7 +1400,7 @@
 
     const getCnt = (item, isSkill) => Math.max(0, Number(isSkill ? item?.enchantSkillCount : item?.enchantSlotCount) || 0);
     const calcCost = (item, isSkill) => {
-      const tier = Math.max(1, Math.min(3, ctx.tierOf(item) || 1));
+      const tier = Math.max(1, Math.min(4, ctx.tierOf(item) || 1));
       const base = (isSkill ? BASE_SKILL_COST[tier] : BASE_SLOT_COST[tier]) || 100;
       const cnt = getCnt(item, isSkill);
       const mult = 1 + cnt * 0.5;
@@ -2101,7 +2104,7 @@
     modal.innerHTML = `
       <div id="ro-tb-panel">
         <div class="ro-tb-head">
-          <div class="ro-tb-title">⚙️ 單機外掛工具箱 v1.31</div>
+          <div class="ro-tb-title">⚙️ 單機外掛工具箱 v1.32</div>
           <button class="ro-tb-close" id="ro-tb-close" type="button">✕</button>
         </div>
 
@@ -2214,7 +2217,9 @@
             <label style="display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" id="ro-tb-sell-l1" /><span id="ro-tb-sell-l1-lbl" style="color:#ffcf6e;">傳說 T1</span></label>
             <label style="display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" id="ro-tb-sell-l2" /><span id="ro-tb-sell-l2-lbl" style="color:#ffcf6e;">傳說 T2</span></label>
             <label style="display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" id="ro-tb-sell-l3" /><span id="ro-tb-sell-l3-lbl" style="color:#ffcf6e;">傳說 T3</span></label>
+            <label style="display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" id="ro-tb-sell-l4" /><span id="ro-tb-sell-l4-lbl" style="color:#ff9ab5;">傳說 T4</span></label>
             <label style="display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" id="ro-tb-sell-r3" /><span id="ro-tb-sell-r3-lbl" style="color:#ff8a75;">神器 T3</span></label>
+            <label style="display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" id="ro-tb-sell-r4" /><span id="ro-tb-sell-r4-lbl" style="color:#ff6ea0;">神器 T4</span></label>
           </div>
           <div class="ro-tb-note" id="ro-tb-sell-note" style="margin:0 0 8px 0;">🛡️ 自動保護：穿戴中／上鎖／初始／有插卡片／有插寶石一律不賣</div>
           <button type="button" class="ro-tb-btn warn" id="ro-tb-sell-btn" style="width:100%;">💰 計算並一鍵賣裝</button>
@@ -2281,6 +2286,15 @@
     document.body.appendChild(modal);
 
     const TOOLBOX_CHANGELOG = [
+      {
+        ver: "v1.32",
+        date: "2026-12-13",
+        items: [
+          ["修正", "修復更新後點擊廣場「附魔重鑄師」跳出「附魔核心尚未載入」的問題，並補上 T4 裝備重鑄費用（數值 1200 / 技能 1800）。", "Fixed the Enchanter NPC showing a core-not-loaded alert after the 1.7.0 update, and added Tier 4 reroll base costs (1200 stat / 1800 skill).", "1.7.0更新後にエンチャントNPCが開けなくなる不具合を修正し、Tier 4 の再付与費用（ステ 1200 / スキル 1800）を追加しました。"],
+          ["新增", "強化版衝裝視窗新增「傳說 T4」篩選與徽章，二轉技能詞條可正確歸類至對應職系，精煉失敗也會同步清空卡片。", "Added Legendary T4 filter and badge to the Enhanced Smith window, mapped 2nd-job skill affixes to their base jobs, and cleared cards on failed refines to match vanilla.", "強化精錬ウィンドウに「伝説 T4」フィルターとバッジを追加し、二次職スキル特性の職系分類と精錬失敗時のカード消去に対応しました。"],
+          ["修正", "一鍵賣裝新增「傳說 T4」與「神器 T4」（預設不勾選），並修正勾選「神器 T3」會誤賣其他階級神器的問題。", "Added Legendary T4 and Relic T4 options to Batch Sell (unchecked by default) and fixed Relic T3 mistakenly matching other relic tiers.", "一括売却に「伝説 T4」「神器 T4」（初期オフ）を追加し、「神器 T3」選択時に他Tierの神器が誤売却される不具合を修正しました。"],
+        ],
+      },
       {
         ver: "v1.31",
         date: "2026-12-13",
@@ -3409,7 +3423,9 @@
       document.getElementById("ro-tb-sell-l1-lbl").textContent = tl("傳說 T1", "Legendary T1", "伝説 T1");
       document.getElementById("ro-tb-sell-l2-lbl").textContent = tl("傳說 T2", "Legendary T2", "伝説 T2");
       document.getElementById("ro-tb-sell-l3-lbl").textContent = tl("傳說 T3", "Legendary T3", "伝説 T3");
+      document.getElementById("ro-tb-sell-l4-lbl").textContent = tl("傳說 T4", "Legendary T4", "伝説 T4");
       document.getElementById("ro-tb-sell-r3-lbl").textContent = tl("神器 T3", "Relic T3", "神器 T3");
+      document.getElementById("ro-tb-sell-r4-lbl").textContent = tl("神器 T4", "Relic T4", "神器 T4");
       document.getElementById("ro-tb-sell-note").textContent = tl("🛡️ 自動保護：穿戴中／上鎖／初始／有插卡片／有插寶石一律不賣", "🛡️ Protected: equipped, locked, starter, carded, or jeweled gear is skipped", "🛡️ 保護：装備中・ロック・初期・カード/宝石装着品は売却しません");
       document.getElementById("ro-tb-sell-btn").textContent = tl("💰 計算並一鍵賣裝", "💰 Calculate & Batch Sell", "💰 計算して一括売却");
       document.getElementById("ro-tb-dl").textContent = tl("下載存檔 (.json)", "Download (.json)", "保存 (.json)");
@@ -3486,8 +3502,10 @@
       const chkL1 = document.getElementById("ro-tb-sell-l1")?.checked;
       const chkL2 = document.getElementById("ro-tb-sell-l2")?.checked;
       const chkL3 = document.getElementById("ro-tb-sell-l3")?.checked;
+      const chkL4 = document.getElementById("ro-tb-sell-l4")?.checked;
       const chkR3 = document.getElementById("ro-tb-sell-r3")?.checked;
-      if (!chkQ0 && !chkQ1 && !chkQ2 && !chkQ3 && !chkL1 && !chkL2 && !chkL3 && !chkR3) {
+      const chkR4 = document.getElementById("ro-tb-sell-r4")?.checked;
+      if (!chkQ0 && !chkQ1 && !chkQ2 && !chkQ3 && !chkL1 && !chkL2 && !chkL3 && !chkL4 && !chkR3 && !chkR4) {
         showSellMsg(tl("請至少勾選一種裝備品質／階級。", "Select at least one gear quality/tier.", "少なくとも1つの品質・Tierを選択してください。"), true);
         return;
       }
@@ -3501,8 +3519,8 @@
         if (q === 1) return chkQ1;
         if (q === 2) return chkQ2;
         if (q === 3) return chkQ3;
-        if (q === 4) return (t === 1 && chkL1) || (t === 2 && chkL2) || (t === 3 && chkL3);
-        if (q >= 5) return chkR3;
+        if (q === 4) return (t === 1 && chkL1) || (t === 2 && chkL2) || (t === 3 && chkL3) || (t === 4 && chkL4);
+        if (q >= 5) return (t === 3 && chkR3) || (t === 4 && chkR4);
         return false;
       };
       const toSell = [];
@@ -3533,7 +3551,9 @@
         chkL1 && tl("傳說T1", "Leg T1", "伝説T1"),
         chkL2 && tl("傳說T2", "Leg T2", "伝説T2"),
         chkL3 && tl("傳說T3", "Leg T3", "伝説T3"),
+        chkL4 && tl("傳說T4", "Leg T4", "伝説T4"),
         chkR3 && tl("神器T3", "Relic T3", "神器T3"),
+        chkR4 && tl("神器T4", "Relic T4", "神器T4"),
       ].filter(Boolean).join("/");
       const highWarn = hasHighTier
         ? tl("\n⚠️ 注意：本次包含【傳說／神器】裝備，賣出後無法復原！", "\n⚠️ WARNING: Includes Legendary/Relic gear! This cannot be undone.", "\n⚠️ 注意：伝説／神器装備が含まれています。元に戻せません！")

@@ -45,7 +45,7 @@
     fabIconOnly: false,
     autoSellEnabled: false,
     autoSellScope: "new",
-    autoSellTiers: { q0: true, q1: true, q2: true, q3: true, l1: false, l2: false, l3: false, r3: false },
+    autoSellTiers: { q0: true, q1: true, q2: true, q3: true, l1: false, l2: false, l3: false, l4: false, r3: false, r4: false },
   };
 
   function sanitizeScript(raw) {
@@ -232,7 +232,7 @@
         autoSellEnabled: Boolean(p.autoSellEnabled),
         autoSellScope: p.autoSellScope === "all" ? "all" : "new",
         autoSellTiers: (() => {
-          const d = { q0: true, q1: true, q2: true, q3: true, l1: false, l2: false, l3: false, r3: false };
+          const d = { q0: true, q1: true, q2: true, q3: true, l1: false, l2: false, l3: false, l4: false, r3: false, r4: false };
           if (p.autoSellTiers && typeof p.autoSellTiers === "object") {
             for (const k of Object.keys(d)) if (p.autoSellTiers[k] !== undefined) d[k] = Boolean(p.autoSellTiers[k]);
           }
@@ -333,6 +333,14 @@
   }
 
   const AUTOPLAY_CHANGELOG = [
+    {
+      ver: "v2.8",
+      date: "2026-12-13",
+      items: [
+        ["新增", "支援 5 格技能上限的覺醒與進階二轉角色，滿 5 格後才開始放逐，並補齊同職業多角色的進階技能清單。", "Added support for 5-skill-slot awakened and advanced jobs (banish starts after 5 slots are full) and merged learned skills across characters of the same job.", "スキル上限5枠の覚醒・上位二次職に対応（5枠満杯後に追放開始）し、同職の複数キャラ間で習得スキルを統合するようにしました。"],
+        ["修正", "結算自動賣裝新增「傳說 T4」與「神器 T4」（預設不勾選），並修正勾選「神器 T3」會誤賣 T4 神器的問題。", "Added Legendary T4 and Relic T4 options to auto-sell (unchecked by default) and fixed Relic T3 mistakenly selling T4 relics.", "自動売却に「伝説 T4」「神器 T4」（初期オフ）を追加し、「神器 T3」選択時にT4神器が誤売却される不具合を修正しました。"],
+      ],
+    },
     {
       ver: "v2.7",
       date: "2026-12-12",
@@ -583,13 +591,13 @@
     const banishBasic = Boolean(script.autoBanishBasic || hasAvoidBasic);
     const designatedSet = new Set([...script.priority, ...script.selected]);
     const all4Set = new Set([...script.priority, ...script.selected, ...script.avoid].filter((id) => !isBasicSkillId(game, id)));
-    const maxSkills = Number(game?.maxSkills) || 4;
+    const maxSkills = Math.max(1, Number(game?.maxSkills) || 4);
     const curSlots = Array.isArray(game?.slots) ? game.slots : [];
-    const slotsFull = curSlots.length >= Math.min(maxSkills, 4);
+    const slotsFull = curSlots.length >= maxSkills;
     const dActions = [];
     const initNames = choices.map((c) => fmtLevelCard(game, c));
 
-    // 1. Banish ONLY starts after skill slots are full (4 slots full)
+    // 1. Banish ONLY starts after skill slots are full (supports 4-slot and 5-slot jobs)
     if (slotsFull && typeof game?.banishCard === "function" && (game?.perksLeft?.banish || 0) > 0) {
       let banishGuard = 0;
       while ((game.perksLeft?.banish || 0) > 0 && banishGuard < 4 && choices.length > 0) {
@@ -803,7 +811,7 @@
       session.lastDecision = `${tl("升級選", "Lvl", "Lv")}: ${nm}`;
       pushDecisionLog({
         kind: "lvl",
-        tag: `Lv.${Number(game?.level) || "?"} (${curSlots.length}/${Math.min(maxSkills, 4)})`,
+        tag: `Lv.${Number(game?.level) || "?"} (${curSlots.length}/${maxSkills})`,
         cands: initNames.join(" / "),
         actions: dActions.join(" · "),
         pick: `✅ ${nm}`,
@@ -1684,8 +1692,8 @@
           if (q === 1) return Boolean(t.q1);
           if (q === 2) return Boolean(t.q2);
           if (q === 3) return Boolean(t.q3);
-          if (q === 4) return (tr === 1 && t.l1) || (tr === 2 && t.l2) || (tr === 3 && t.l3);
-          if (q >= 5) return Boolean(t.r3 && tr >= 3);
+          if (q === 4) return (tr === 1 && t.l1) || (tr === 2 && t.l2) || (tr === 3 && t.l3) || (tr === 4 && t.l4);
+          if (q >= 5) return (tr === 3 && Boolean(t.r3)) || (tr === 4 && Boolean(t.r4));
           return false;
         };
         const toSell = [];
@@ -2703,7 +2711,7 @@
     if (fabLabel) {
       fabLabel.textContent = state.fabIconOnly ? "🔁" : tl("🔁 自動重開", "🔁 Auto-Loop", "🔁 自動周回");
     }
-    setText("ro-ap-title", tl("🔁 自動掛機 v2.7（獨立模組）", "🔁 Auto-Loop v2.7", "🔁 自動周回 v2.7（独立）"));
+    setText("ro-ap-title", tl("🔁 自動掛機 v2.8（獨立模組）", "🔁 Auto-Loop v2.8", "🔁 自動周回 v2.8（独立）"));
     renderNewsBox();
     setText("ro-ap-sec-loop", tl("循環重開與停損規則", "Loop & Stop-Loss Rules", "自動再出撃・停止ルール"));
     setText("ro-ap-sec-move", tl("精簡撿物與月夜貓躲鐘", "Pickup & Moonlight Bell", "回収・月夜猫安全圏"));
@@ -2869,7 +2877,7 @@
     if (chkAutoBell) chkAutoBell.checked = state.autoBell;
     if (chkAutoDodge) chkAutoDodge.checked = state.autoDodge;
     if (chkAutoSellEn) chkAutoSellEn.checked = state.autoSellEnabled;
-    for (const k of ["q0", "q1", "q2", "q3", "l1", "l2", "l3", "r3"]) {
+    for (const k of ["q0", "q1", "q2", "q3", "l1", "l2", "l3", "l4", "r3", "r4"]) {
       const el = document.getElementById(`ro-ap-as-${k}`);
       if (el) el.checked = Boolean(state.autoSellTiers?.[k]);
     }
@@ -3261,7 +3269,7 @@
     modalEl.innerHTML = `
       <div id="ro-ap-panel">
         <div class="ro-ap-head">
-          <div class="ro-ap-title" id="ro-ap-title">🔁 自動掛機 v2.7（獨立模組）</div>
+          <div class="ro-ap-title" id="ro-ap-title">🔁 自動掛機 v2.8（獨立模組）</div>
           <button type="button" class="ro-ap-close" id="ro-ap-close">✕</button>
         </div>
 
@@ -3349,7 +3357,9 @@
             <label class="ro-ap-chk" style="margin:0;"><input type="checkbox" id="ro-ap-as-l1" /><span>傳說 T1</span></label>
             <label class="ro-ap-chk" style="margin:0;"><input type="checkbox" id="ro-ap-as-l2" /><span>傳說 T2</span></label>
             <label class="ro-ap-chk" style="margin:0;"><input type="checkbox" id="ro-ap-as-l3" /><span>傳說 T3</span></label>
+            <label class="ro-ap-chk" style="margin:0;"><input type="checkbox" id="ro-ap-as-l4" /><span>傳說 T4</span></label>
             <label class="ro-ap-chk" style="margin:0;"><input type="checkbox" id="ro-ap-as-r3" /><span>神器 T3</span></label>
+            <label class="ro-ap-chk" style="margin:0;"><input type="checkbox" id="ro-ap-as-r4" /><span>神器 T4</span></label>
           </div>
           <div class="ro-ap-grid" id="ro-ap-as-scope-grid"></div>
           <div class="ro-ap-note" id="ro-ap-as-note">🛡️ 排除穿戴中／上鎖／初始／有精煉／插卡／插寶石</div>
@@ -3498,7 +3508,7 @@
     chkAutoBell.onchange = () => { state.autoBell = chkAutoBell.checked; saveState(); refreshUI(); };
     chkAutoDodge.onchange = () => { state.autoDodge = chkAutoDodge.checked; saveState(); refreshUI(); };
     chkAutoSellEn.onchange = () => { state.autoSellEnabled = chkAutoSellEn.checked; saveState(); refreshUI(); };
-    for (const k of ["q0", "q1", "q2", "q3", "l1", "l2", "l3", "r3"]) {
+    for (const k of ["q0", "q1", "q2", "q3", "l1", "l2", "l3", "l4", "r3", "r4"]) {
       const el = document.getElementById(`ro-ap-as-${k}`);
       if (el) el.onchange = () => { state.autoSellTiers[k] = el.checked; saveState(); };
     }

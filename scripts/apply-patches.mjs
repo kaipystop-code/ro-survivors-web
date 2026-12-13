@@ -48,37 +48,55 @@ function countOccurrences(haystack, needle) {
 
 function applyMainPatches() {
   const patches = JSON.parse(fs.readFileSync(PATCHES_JSON, "utf8"));
-  let content = fs.readFileSync(MAIN_JS, "utf8");
+  const defaultRel = path.relative(ROOT, MAIN_JS);
+  const byFile = new Map();
+  for (const p of patches) {
+    const rel = p.file || defaultRel;
+    if (!byFile.has(rel)) byFile.set(rel, []);
+    byFile.get(rel).push(p);
+  }
+
   let applied = 0;
   let skipped = 0;
   let failed = 0;
+  const touchedFiles = [];
 
-  console.log(`\n[apply-patches] Target: ${path.relative(ROOT, MAIN_JS)} (${patches.length} patches, mode=${DRY_RUN ? "check" : "write"})`);
+  for (const [rel, list] of byFile.entries()) {
+    const targetPath = path.resolve(ROOT, rel);
+    let content = fs.readFileSync(targetPath, "utf8");
+    let fileApplied = 0;
+    let fileFailed = 0;
 
-  for (const p of patches) {
-    if (content.includes(p.marker)) {
-      console.log(`  [SKIP] ${p.id} — already applied (${p.desc})`);
-      skipped++;
-      continue;
+    console.log(`\n[apply-patches] Target: ${rel} (${list.length} patches, mode=${DRY_RUN ? "check" : "write"})`);
+
+    for (const p of list) {
+      if (content.includes(p.marker)) {
+        console.log(`  [SKIP] ${p.id} — already applied (${p.desc})`);
+        skipped++;
+        continue;
+      }
+      const hits = countOccurrences(content, p.find);
+      if (hits !== 1) {
+        console.error(`  [FAIL] ${p.id} — expected 1 anchor match, got ${hits} (${p.desc})`);
+        failed++;
+        fileFailed++;
+        continue;
+      }
+      if (!DRY_RUN) {
+        content = content.replace(p.find, () => p.replace);
+      }
+      console.log(`  [ OK ] ${p.id} — ${DRY_RUN ? "anchor unique" : "applied"} (${p.desc})`);
+      applied++;
+      fileApplied++;
     }
-    const hits = countOccurrences(content, p.find);
-    if (hits !== 1) {
-      console.error(`  [FAIL] ${p.id} — expected 1 anchor match, got ${hits} (${p.desc})`);
-      failed++;
-      continue;
+
+    if (!DRY_RUN && fileApplied > 0 && fileFailed === 0) {
+      fs.writeFileSync(targetPath, content, "utf8");
     }
-    if (!DRY_RUN) {
-      content = content.replace(p.find, () => p.replace);
-    }
-    console.log(`  [ OK ] ${p.id} — ${DRY_RUN ? "anchor unique" : "applied"} (${p.desc})`);
-    applied++;
+    touchedFiles.push(targetPath);
   }
 
-  if (!DRY_RUN && applied > 0 && failed === 0) {
-    fs.writeFileSync(MAIN_JS, content, "utf8");
-  }
-
-  return { applied, skipped, failed };
+  return { applied, skipped, failed, touchedFiles };
 }
 
 function applyIndexPatch() {
@@ -103,12 +121,13 @@ function applyIndexPatch() {
   return { applied: 1, skipped: 0, failed: 0 };
 }
 
-function runSyntaxCheck() {
+function runSyntaxCheck(extraFiles = []) {
   console.log("\n[apply-patches] Running node --check...");
-  execFileSync("node", ["--check", MAIN_JS], { stdio: "inherit" });
-  execFileSync("node", ["--check", path.join(FRONTEND_DIR, "toolbox.js")], { stdio: "inherit" });
-  execFileSync("node", ["--check", path.join(FRONTEND_DIR, "autoplay.js")], { stdio: "inherit" });
-  console.log("  [ OK ] Syntax check passed (main-B5fPZH1M.js, toolbox.js, autoplay.js)");
+  const files = [...new Set([MAIN_JS, ...extraFiles, path.join(FRONTEND_DIR, "toolbox.js"), path.join(FRONTEND_DIR, "autoplay.js")])];
+  for (const f of files) {
+    execFileSync("node", ["--check", f], { stdio: "inherit" });
+  }
+  console.log(`  [ OK ] Syntax check passed (${files.map((f) => path.basename(f)).join(", ")})`);
 }
 
 function normalizeSwTemplate(src) {
@@ -153,7 +172,7 @@ if (totalFailed > 0) {
 }
 
 if (!DRY_RUN) {
-  runSyntaxCheck();
+  runSyntaxCheck(m.touchedFiles);
 }
 if (UPDATE_SW) {
   updateServiceWorker();

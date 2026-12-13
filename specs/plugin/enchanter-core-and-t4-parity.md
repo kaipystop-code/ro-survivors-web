@@ -2,8 +2,8 @@
 id: PLG-002
 title: 修復附魔核心尚未載入與 1.7.0+（T4）精煉／附魔／賣裝適配
 version: 1.0
-updated: 2026-12-13 14:50
-status: ready
+updated: 2026-12-13 23:02
+status: done
 depends_on: []
 related_features: [PLG-ENCHANT, PLG-SMITH, PLG-SELL, BRIDGE-SMITH, INFRA-PATCH, INFRA-SW, BOT-002]
 ---
