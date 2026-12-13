@@ -1,0 +1,143 @@
+#!/usr/bin/env node
+/**
+ * apply-patches.mjs — Idempotent bridge injector for RO Survivors Web
+ *
+ * Applies the minimal toolbox/autoplay/shop/smith bridge patches defined in
+ * scripts/patches.json onto ro-survivors-frontend-2026-12-02/build/main-B5fPZH1M.js,
+ * injects toolbox.js + autoplay.js into index.html, and optionally fills sw.js
+ * via scripts/precache.py.
+ *
+ * Retired patches (now built natively into upstream 1.7.0+):
+ *   - H05 / H17: local Jeweler (standaloneJeweler.craft & g=local||en())
+ *   - H06:       local build presets (standalone-presets.js)
+ *   - H23:       offline Endless Tower (localTowerLaunch)
+ *
+ * Usage:
+ *   node scripts/apply-patches.mjs           # apply patches in place + syntax check
+ *   node scripts/apply-patches.mjs --check   # dry-run anchor validation only
+ *   node scripts/apply-patches.mjs --update-sw  # also fill sw.js using scripts/precache.py
+ */
+
+import fs from "node:fs";
+import path from "node:path";
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(__dirname, "..");
+const FRONTEND_DIR = path.join(ROOT, "ro-survivors-frontend-2026-12-02");
+const MAIN_JS = path.join(FRONTEND_DIR, "build", "main-B5fPZH1M.js");
+const INDEX_HTML = path.join(FRONTEND_DIR, "index.html");
+const SW_JS = path.join(FRONTEND_DIR, "sw.js");
+const PATCHES_JSON = path.join(__dirname, "patches.json");
+const PRECACHE_PY = path.join(__dirname, "precache.py");
+
+const args = new Set(process.argv.slice(2));
+const DRY_RUN = args.has("--check");
+const UPDATE_SW = args.has("--update-sw");
+
+function countOccurrences(haystack, needle) {
+  let count = 0;
+  let pos = 0;
+  while ((pos = haystack.indexOf(needle, pos)) !== -1) {
+    count++;
+    pos += needle.length;
+  }
+  return count;
+}
+
+function applyMainPatches() {
+  const patches = JSON.parse(fs.readFileSync(PATCHES_JSON, "utf8"));
+  let content = fs.readFileSync(MAIN_JS, "utf8");
+  let applied = 0;
+  let skipped = 0;
+  let failed = 0;
+
+  console.log(`\n[apply-patches] Target: ${path.relative(ROOT, MAIN_JS)} (${patches.length} patches, mode=${DRY_RUN ? "check" : "write"})`);
+
+  for (const p of patches) {
+    if (content.includes(p.marker)) {
+      console.log(`  [SKIP] ${p.id} — already applied (${p.desc})`);
+      skipped++;
+      continue;
+    }
+    const hits = countOccurrences(content, p.find);
+    if (hits !== 1) {
+      console.error(`  [FAIL] ${p.id} — expected 1 anchor match, got ${hits} (${p.desc})`);
+      failed++;
+      continue;
+    }
+    if (!DRY_RUN) {
+      content = content.replace(p.find, () => p.replace);
+    }
+    console.log(`  [ OK ] ${p.id} — ${DRY_RUN ? "anchor unique" : "applied"} (${p.desc})`);
+    applied++;
+  }
+
+  if (!DRY_RUN && applied > 0 && failed === 0) {
+    fs.writeFileSync(MAIN_JS, content, "utf8");
+  }
+
+  return { applied, skipped, failed };
+}
+
+function applyIndexPatch() {
+  const marker = '<script src="./toolbox.js"></script>';
+  const inject = '    <script src="./toolbox.js"></script>\n    <script src="./autoplay.js"></script>\n  </body>';
+  let html = fs.readFileSync(INDEX_HTML, "utf8");
+
+  if (html.includes(marker)) {
+    console.log("  [SKIP] INDEX_HTML — toolbox.js & autoplay.js already injected");
+    return { applied: 0, skipped: 1, failed: 0 };
+  }
+  const hits = countOccurrences(html, "  </body>");
+  if (hits !== 1) {
+    console.error(`  [FAIL] INDEX_HTML — expected 1 '  </body>', got ${hits}`);
+    return { applied: 0, skipped: 0, failed: 1 };
+  }
+  if (!DRY_RUN) {
+    html = html.replace("  </body>", () => inject);
+    fs.writeFileSync(INDEX_HTML, html, "utf8");
+  }
+  console.log(`  [ OK ] INDEX_HTML — ${DRY_RUN ? "anchor unique" : "injected toolbox.js & autoplay.js"}`);
+  return { applied: 1, skipped: 0, failed: 0 };
+}
+
+function runSyntaxCheck() {
+  console.log("\n[apply-patches] Running node --check...");
+  execFileSync("node", ["--check", MAIN_JS], { stdio: "inherit" });
+  execFileSync("node", ["--check", path.join(FRONTEND_DIR, "toolbox.js")], { stdio: "inherit" });
+  execFileSync("node", ["--check", path.join(FRONTEND_DIR, "autoplay.js")], { stdio: "inherit" });
+  console.log("  [ OK ] Syntax check passed (main-B5fPZH1M.js, toolbox.js, autoplay.js)");
+}
+
+function updateServiceWorker() {
+  if (!fs.existsSync(PRECACHE_PY)) {
+    console.error("  [FAIL] scripts/precache.py not found");
+    process.exit(1);
+  }
+  console.log("\n[apply-patches] Filling sw.js via scripts/precache.py...");
+  const rendered = execFileSync("python3", [PRECACHE_PY, "--root", FRONTEND_DIR], { encoding: "utf8" });
+  if (!DRY_RUN) {
+    fs.writeFileSync(SW_JS, rendered, "utf8");
+  }
+  console.log(`  [ OK ] sw.js ${DRY_RUN ? "dry-run generated" : "updated"} (${rendered.length} bytes)`);
+}
+
+const m = applyMainPatches();
+const idx = applyIndexPatch();
+const totalFailed = m.failed + idx.failed;
+
+console.log(`\n[summary] applied=${m.applied + idx.applied} skipped=${m.skipped + idx.skipped} failed=${totalFailed}`);
+
+if (totalFailed > 0) {
+  console.error("\n[apply-patches] Aborted with anchor failures. Review upstream changes for the [FAIL] items above.");
+  process.exit(1);
+}
+
+if (!DRY_RUN) {
+  runSyntaxCheck();
+}
+if (UPDATE_SW) {
+  updateServiceWorker();
+}
