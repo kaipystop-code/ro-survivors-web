@@ -103,10 +103,25 @@ function applyIndexPatch() {
   const marker = '<script src="./toolbox.js"></script>';
   const inject = '    <script src="./toolbox.js"></script>\n    <script src="./autoplay.js"></script>\n  </body>';
   let html = fs.readFileSync(INDEX_HTML, "utf8");
+  let changed = false;
+
+  // Preserve iOS PWA black status bar & viewport fix
+  const pwaRules = [
+    ['content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no, viewport-fit=cover"', 'content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no"'],
+    ['<meta name="theme-color" content="#8fa8de" />', '<meta name="theme-color" content="#000000" />'],
+    ['<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />', '<meta name="apple-mobile-web-app-status-bar-style" content="black" />'],
+  ];
+  for (const [from, to] of pwaRules) {
+    if (html.includes(from)) {
+      if (!DRY_RUN) html = html.replace(from, to);
+      changed = true;
+    }
+  }
 
   if (html.includes(marker)) {
-    console.log("  [SKIP] INDEX_HTML — toolbox.js & autoplay.js already injected");
-    return { applied: 0, skipped: 1, failed: 0 };
+    if (changed && !DRY_RUN) fs.writeFileSync(INDEX_HTML, html, "utf8");
+    console.log(changed ? `  [ OK ] INDEX_HTML — ${DRY_RUN ? "PWA meta update needed" : "updated iOS PWA meta tags"}` : "  [SKIP] INDEX_HTML — toolbox.js & autoplay.js already injected");
+    return { applied: changed ? 1 : 0, skipped: changed ? 0 : 1, failed: 0 };
   }
   const hits = countOccurrences(html, "  </body>");
   if (hits !== 1) {
