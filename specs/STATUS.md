@@ -21,3 +21,4 @@
 | `BOT-002` | `bot` | 跟進上游 1.7.0+：5 格技能上限、進階／覺醒技能清單與 T4 賣裝精確比對 | `1.0` | `2026-12-13 23:02` | `done` | `specs/bot/sync-1.7-skills-and-t4.md` |
 | `PLG-002` | `plugin` | 修復附魔核心尚未載入與 1.7.0+（T4）精煉／附魔／賣裝適配 | `1.0` | `2026-12-13 23:02` | `done` | `specs/plugin/enchanter-core-and-t4-parity.md` |
 | `BOT-003` | `bot` | 跟進上游 2.0.0：防止世界王／2.0 劇情誤重開，並補齊 4/5 格技能 UI 文案 | `1.1` | `2026-12-16 10:25` | `ready` | `specs/bot/skip-world-boss-and-2.0-story-replay.md` |
+| `PLG-003` | `plugin` | 跟進上游 2.0.0 工具箱適配：PVP／世界王倍速保護開關、衝裝神器 T3/T4 細分與 T3+ 寶石文案 | `1.0` | `2026-12-16 02:28` | `ready` | `specs/plugin/sync-2.0-toolbox-parity.md` |
