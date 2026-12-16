@@ -1,8 +1,8 @@
 ---
 id: BOT-005
-title: 自動處理單人死亡「卡普拉復活詢問」畫面，避免掛機循環卡死
-version: 1.0
-updated: 2026-12-16 13:19
+title: 自動處理單人死亡「卡普拉復活詢問」畫面，並取消單次測試強制勾選「彈窗再自動選」
+version: 1.1
+updated: 2026-12-16 14:03
 status: ready
 depends_on: []
 related_features: [BOT-LOOP, BOT-LOG]
@@ -65,12 +65,21 @@ if (standaloneReviveOffer(a, e)) return;
 4. **OLED 省電暗幕顯示**：
    - `updateSaver()` 於偵測到 `#btn-revive` 且尚未完成處理時顯示目前復活動作狀態。
 
+### 3. 取消「🧪 單次測試」強制勾選「彈窗再自動選」（`autoplay.js`）
+
+- 於 `#ro-ap-single-test` 的 `onclick` 事件（約 L3578–L3584）：
+  - **移除** `state.popupPick = true;`（保留使用者原本的 `popupPick` 勾選狀態不動）。
+  - 維持 `state.maxRuns = 1;` 與 `setEnabled(true, false);`。
+  - 更新提示 Toast 文案為：
+    `tl("🧪 已啟動單次測試（1 場即停）", "🧪 Single test started (1 run)", "🧪 単発テスト開始（1回のみ）")`
+
 ## 驗收標準
 
 - [ ] `autoplay.js` 新增 `reviveMode`（`skip` / `revive` / `manual`，預設 `skip`）且可正常儲存／讀取與三語系切換。
 - [ ] 開啟循環且 `reviveMode === "skip"` 時，角色死亡彈出 `#btn-revive` 後約 `0.8s` 自動點擊 `#btn-restart`，順利進入結算、`onRunEnd()`、自動賣裝與重開倒數，不會卡死。
 - [ ] `reviveMode === "revive"` 且 `#btn-revive` 可點時，自動點擊 `#btn-revive` 原地復活；若 `#btn-revive.disabled === true`（點數不足），自動點擊 `#btn-restart` 進入結算重開。
 - [ ] `reviveMode === "manual"` 或開啟設定面板時，不自動點擊。
+- [ ] 點擊「🧪 單次測試」僅設定 `maxRuns = 1` 與啟動循環，**不再**強制開啟 `state.popupPick`。
 - [ ] 不更動 `main-B5fPZH1M.js` 與 `scripts/patches.json`；已執行 `node scripts/apply-patches.mjs --update-sw` 同步更新 `sw.js`。
 - [ ] 通過 `node --check ro-survivors-frontend-2026-12-02/autoplay.js` 與單元測試。
 - [ ] 已更新 `specs/STATUS.md`（標為 `done`）與 `specs/FEATURES.md`。
@@ -80,3 +89,4 @@ if (standaloneReviveOffer(a, e)) return;
 | Version | 日期 | 變更摘要 |
 | :--- | :--- | :--- |
 | 1.0 | 2026-12-16 | 初版建立（`ready`）：新增 `reviveMode`（跳過結算 / 自動卡普拉復活 / 手動）解決單人死亡卡在復活詢問畫面的問題 |
+| 1.1 | 2026-12-16 | 新增取消「🧪 單次測試」強制勾選「彈窗再自動選（`popupPick`）」之規格調整 |
