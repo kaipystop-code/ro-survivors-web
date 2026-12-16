@@ -2,8 +2,8 @@
 id: PLG-004
 title: 修正強化精煉視窗將 T4 二轉天賦技能詞條誤歸類為「通用」
 version: 1.0
-updated: 2026-12-16 03:38
-status: ready
+updated: 2026-12-16 11:46
+status: done
 depends_on: [PLG-003]
 related_features: [PLG-SMITH, BRIDGE-SMITH, INFRA-PATCH, INFRA-SW]
 ---

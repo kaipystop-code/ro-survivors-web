@@ -195,9 +195,8 @@
         for (const [cid, val] of Object.entries(p.classScripts)) {
           if (typeof cid !== "string" || !cid) continue;
           const clean = sanitizeScript(val);
-          const targetId = PROMO_TO_BASE[cid] || cid;
-          if (!scripts[targetId] || (!hasScriptConfig(scripts[targetId]) && hasScriptConfig(clean))) {
-            scripts[targetId] = clean;
+          if (!scripts[cid] || (!hasScriptConfig(scripts[cid]) && hasScriptConfig(clean))) {
+            scripts[cid] = clean;
           }
         }
       }
@@ -333,6 +332,14 @@
   }
 
   const AUTOPLAY_CHANGELOG = [
+    {
+      ver: "v2.10",
+      date: "2026-12-16",
+      items: [
+        ["新增", "適配超二轉（進階二轉）技能有效射程計算，近戰超二轉技會貼近目標、遠程技會保持安全距離。", "Added range detection for Transcendent 2nd job skills so melee/ranged advanced skills engage at proper distances.", "上位二次職スキルの射程判定に対応し、近接・遠距離それぞれの適正距離で交戦するようになりました。"],
+        ["強化", "同系二轉／超二轉分支（如巫師與賢者）改為各自獨立保存腳本，並於職業分頁直接顯示超二轉職稱。", "Saved per-branch skill scripts independently for 2nd/Transcendent jobs (e.g. Wizard vs Sage) and displayed Transcendent job titles in tabs.", "同系統の二次職・上位二次職（ウィザードとセージ等）ごとに独立して設定を保存し、上位職名を表示するようにしました。"],
+      ],
+    },
     {
       ver: "v2.9",
       date: "2026-12-16",
@@ -584,7 +591,7 @@
 
   function pickLevelCard(game, choices) {
     if (!state.enabled || !Array.isArray(choices) || choices.length === 0) return null;
-    const classId = game?.classDef?.id || "";
+    const classId = bridge?.getActiveClassId?.() || game?.classDef?.id || "";
     const script = getClassScript(classId);
     const hasScript = hasScriptConfig(script);
     if (state.pickStrategy === "vanilla" && !hasScript) return null;
@@ -844,7 +851,7 @@
 
   function pickDeityInner(game, candidates) {
     if (!Array.isArray(candidates) || candidates.length === 0) return null;
-    const classId = game?.classDef?.id || "";
+    const classId = bridge?.getActiveClassId?.() || game?.classDef?.id || "";
     const script = getClassScript(classId);
 
     // 0. Explicit per-class deity override
@@ -899,7 +906,7 @@
 
   function pickChestCard(game, choices) {
     if (!state.enabled || !Array.isArray(choices) || choices.length === 0) return null;
-    const classId = game?.classDef?.id || "";
+    const classId = bridge?.getActiveClassId?.() || game?.classDef?.id || "";
     const script = getClassScript(classId);
     const hasChestCfg =
       Object.keys(script.chestTargets || {}).length > 0 ||
@@ -1249,12 +1256,22 @@
     const isMeleeClass = game.classDef?.scaling === "melee";
     const getWeaponRange = (w) => {
       if (!w) return isMeleeClass ? 110 : 280;
-      const baseR = Number(w.def?.range) || 0;
       const isBasicW = Boolean(w.id === game.basicAttack || w.id === game.weaponBasic || String(w.id || "").startsWith("atk_"));
-      if (baseR > 0) {
+      const defR = Number(typeof w.def?.range === "function" ? w.def.range(w.level) : w.def?.range) || 0;
+      if (defR > 0) {
         const reach = Number(game.stats?.reachMult) || 1;
         const area = Number(game.stats?.areaMult) || 1;
-        return Math.max(70, Math.min(420, baseR * Math.max(reach, isBasicW ? 1 : area)));
+        return Math.max(70, Math.min(420, defR * Math.max(reach, isBasicW ? 1 : area)));
+      }
+      if (w.skill) {
+        const area = Number(game.stats?.areaMult) || 1;
+        if (w.skill.self) {
+          const selfR = Number(w.skill.radius) || Number(w.skill.range) || 0;
+          if (selfR > 0) return Math.max(70, Math.min(420, selfR * area));
+        } else {
+          const castR = Number(w.skill.range) || Number(w.skill.radius) || 0;
+          if (castR > 0) return Math.max(70, Math.min(420, castR));
+        }
       }
       return isBasicW ? (isMeleeClass ? 110 : 280) : 220;
     };
@@ -2726,7 +2743,7 @@
     if (fabLabel) {
       fabLabel.textContent = state.fabIconOnly ? "🔁" : tl("🔁 自動重開", "🔁 Auto-Loop", "🔁 自動周回");
     }
-    setText("ro-ap-title", tl("🔁 自動掛機 v2.9（獨立模組）", "🔁 Auto-Loop v2.9", "🔁 自動周回 v2.9（独立）"));
+    setText("ro-ap-title", tl("🔁 自動掛機 v2.10（獨立模組）", "🔁 Auto-Loop v2.10", "🔁 自動周回 v2.10（独立）"));
     renderNewsBox();
     setText("ro-ap-sec-loop", tl("循環重開與停損規則", "Loop & Stop-Loss Rules", "自動再出撃・停止ルール"));
     setText("ro-ap-sec-move", tl("精簡撿物與月夜貓躲鐘", "Pickup & Moonlight Bell", "回収・月夜猫安全圏"));
@@ -3284,7 +3301,7 @@
     modalEl.innerHTML = `
       <div id="ro-ap-panel">
         <div class="ro-ap-head">
-          <div class="ro-ap-title" id="ro-ap-title">🔁 自動掛機 v2.9（獨立模組）</div>
+          <div class="ro-ap-title" id="ro-ap-title">🔁 自動掛機 v2.10（獨立模組）</div>
           <button type="button" class="ro-ap-close" id="ro-ap-close">✕</button>
         </div>
 

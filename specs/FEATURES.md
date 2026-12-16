@@ -3,18 +3,18 @@
 > 本表盤點專案目前已完成的功能、對應程式碼路徑與主要介面／函式。  
 > 任何新增或變更功能於實作完成後，必須同步回填更新此檔。
 
-最後盤點日期：2026-12-16（已同步上游 `2.0.0`；工具箱 `v1.33`／掛機 `v2.9`）
+最後盤點日期：2026-12-16（已同步上游 `2.0.0`；工具箱 `v1.33`／掛機 `v2.10`）
 
 ## 一、自動掛機模組（`autoplay.js` / `specs/bot/`）
 
 | 功能 ID | 功能名稱 | 對應程式碼路徑 | 主要介面/函式 | 目前版本 | 備註 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `BOT-LOOP` | 自動循環重開、停損規則與置頂快捷列 | `ro-survivors-frontend-2026-12-02/autoplay.js` | `handleRunEnd`, `startCountdown`, `triggerReplayNow`, `onStageStart`, `canReplayCurrent`, `getLastStageLabel` | `v2.9` | 置頂列含 啟動/停止、重開上一關、單次測試、省電暗幕；5 分頁排版；自動跳過世界王（`ant_hell`）與 2.0 劇情關卡 |
-| `BOT-PICK` | 智慧選技、寶箱 5 槽位與神明腳本 | `ro-survivors-frontend-2026-12-02/autoplay.js` | `pickLevelCard`, `pickChestCard`, `pickDeity`, `isBasicSkillId`, `mapUpgradeAspect`, `getClassScript` | `v2.9` | 支援動態 `maxSkills`（4/5 格滿格放逐與 UI 提示一致）、識別 `atk_*`、`objetivo`→`targets` 映射、`isMust` 邊界、防單核灌爆、二轉→基礎職業自動遷移、彈窗再自動選 |
-| `BOT-MOVE` | 動態交戰距離、頭目紅區閃避、怪群突圍、T3 圖騰/薩滿與撿物 | `ro-survivors-frontend-2026-12-02/autoplay.js` | `stepAutoMove`, `onTelegraph`, `onMoonlightBell` | `v2.9` | 優先序：月夜貓大鐘 > 紅區閃避 > 密集怪突圍 > T3 薩滿圖騰/薩滿 > 自動回頭交戰 boss > 撿物（手動搖桿/按鍵讓權 2 秒） |
-| `BOT-AUTOSELL` | 結算自動賣低階裝備 | `ro-survivors-frontend-2026-12-02/autoplay.js` | `handleRunEnd`（呼叫 `window.__roShopBridge`） | `v2.9` | 支援 10 品質/階級勾選（含傳說 T4／神器 T4 預設不勾）與精確階級比對；強制保護穿戴中/上鎖/初始/精煉/插卡/寶石 |
-| `BOT-LOG` | 選牌決策日誌、三層置頂掉落紀錄與 OLED 暗屏稀有揭露 | `ro-survivors-frontend-2026-12-02/autoplay.js` | `pushDecisionLog`, `renderDecisionLog`, `addLootLogEntry`, `renderLootLog`, `updateSaver` | `v2.9` | 掉落排序：MVP/Mini 卡片 > 神器裝備 [T1~T4] > 一般卡/蛋/裝備；決策日誌含候選/放逐/重抽/詞條與一鍵複製 |
-| `BOT-CHANGELOG` | 三語系版本更新公告欄 | `ro-survivors-frontend-2026-12-02/autoplay.js` | `AUTOPLAY_CHANGELOG`, `renderNewsBox` | `v2.9` | 位於「⚙️ 設定」分頁，支援繁中/EN/JA |
+| `BOT-LOOP` | 自動循環重開、停損規則與置頂快捷列 | `ro-survivors-frontend-2026-12-02/autoplay.js` | `handleRunEnd`, `startCountdown`, `triggerReplayNow`, `onStageStart`, `canReplayCurrent`, `getLastStageLabel` | `v2.10` | 置頂列含 啟動/停止、重開上一關、單次測試、省電暗幕；5 分頁排版；自動跳過世界王（`ant_hell`）與 2.0 劇情關卡 |
+| `BOT-PICK` | 智慧選技、寶箱 5 槽位與神明腳本 | `ro-survivors-frontend-2026-12-02/autoplay.js` | `pickLevelCard`, `pickChestCard`, `pickDeity`, `isBasicSkillId`, `mapUpgradeAspect`, `getClassScript` | `v2.10` | 支援動態 `maxSkills`（4/5 格）、同系二轉／超二轉獨立腳本（`PROMO_TO_BASE` 向下相容）、`getActiveClassId` 精準對齊、二轉→超二轉職稱顯示、識別 `atk_*`、`objetivo`→`targets` 映射、`isMust` 邊界、防單核灌爆、彈窗再自動選 |
+| `BOT-MOVE` | 動態交戰距離、頭目紅區閃避、怪群突圍、T3 圖騰/薩滿與撿物 | `ro-survivors-frontend-2026-12-02/autoplay.js` | `stepAutoMove`, `getWeaponRange`, `onTelegraph`, `onMoonlightBell` | `v2.10` | 支援超二轉 `AdvancedWeapon`（`w.skill.range/radius`）射程計算；優先序：月夜貓大鐘 > 紅區閃避 > 密集怪突圍 > T3 薩滿圖騰/薩滿 > 自動回頭交戰 boss > 撿物（手動搖桿/按鍵讓權 2 秒） |
+| `BOT-AUTOSELL` | 結算自動賣低階裝備 | `ro-survivors-frontend-2026-12-02/autoplay.js` | `handleRunEnd`（呼叫 `window.__roShopBridge`） | `v2.10` | 支援 10 品質/階級勾選（含傳說 T4／神器 T4 預設不勾）與精確階級比對；強制保護穿戴中/上鎖/初始/精煉/插卡/寶石 |
+| `BOT-LOG` | 選牌決策日誌、三層置頂掉落紀錄與 OLED 暗屏稀有揭露 | `ro-survivors-frontend-2026-12-02/autoplay.js` | `pushDecisionLog`, `renderDecisionLog`, `addLootLogEntry`, `renderLootLog`, `updateSaver` | `v2.10` | 掉落排序：MVP/Mini 卡片 > 神器裝備 [T1~T4] > 一般卡/蛋/裝備；決策日誌含候選/放逐/重抽/詞條與一鍵複製 |
+| `BOT-CHANGELOG` | 三語系版本更新公告欄 | `ro-survivors-frontend-2026-12-02/autoplay.js` | `AUTOPLAY_CHANGELOG`, `renderNewsBox` | `v2.10` | 位於「⚙️ 設定」分頁，支援繁中/EN/JA |
 
 ## 二、外掛工具箱（`toolbox.js` / `specs/plugin/`）
 
@@ -23,7 +23,7 @@
 | `PLG-UI` | 4 分頁精簡面板、按鈕外觀、iOS 遮罩與 HUD 小視窗 | `ro-survivors-frontend-2026-12-02/toolbox.js` | `mountUI`, `openModal`, `applyLang`, `applyTbTab`, `tickStats` | `v1.33` | 分頁：戰鬥 / 顯示 / 整理 / 存檔；`openModal` 加 `try/catch` 防卡死；注入 `body::before` 純黑安全區遮罩抗 iOS 霧化 |
 | `PLG-BATTLE` | 戰鬥倍速、PVP/世界王倍速保護、掉落率與線上機制還原 | `ro-survivors-frontend-2026-12-02/toolbox.js` | `getSpeed`, `tickStats`, `calcDrop`, `computeEffectiveDrop`, `safeMult`, `formatMult`, `isLouyangOnline` | `v1.33` | 適配 2.0.0 雙參數 `advance(dt, pace)` 修復倍速與暫停；新增 `guardOnlineSpeed`（預設鎖定 PVP/世界王原版速度）；`T3+` 寶石文案；含一般/Boss 掉率與單機補正 |
 | `PLG-SELL` | 一鍵賣裝（10 品質/階級）與清除「新」標籤 | `ro-survivors-frontend-2026-12-02/toolbox.js` | `#ro-tb-sell-btn`（呼叫 `window.__roShopBridge`）, `#ro-tb-clear-new` | `v1.33` | 含傳說 T4／神器 T4（預設不勾）與精確階級比對；不渲染清單 DOM 避免卡頓；強制跳過穿戴中/上鎖/初始/賣價<=0/插卡/寶石 |
-| `PLG-SMITH` | 強化版衝裝（精煉）＋穿脫裝備整合視窗 | `ro-survivors-frontend-2026-12-02/toolbox.js` | `openSmithModal`, `shouldReplaceSmith`, `openSmith`（呼叫 `window.__roSmithBridge`） | `v1.33` | 品質篩選含傳說 T4 與細分「神器T3／神器T4」、二轉技能歸類、裝備中置頂、快取與 40 件分頁、支援飾品頭飾穿脫與取代廣場鐵匠選項 |
+| `PLG-SMITH` | 強化版衝裝（精煉）＋穿脫裝備整合視窗 | `ro-survivors-frontend-2026-12-02/toolbox.js` | `openSmithModal`, `shouldReplaceSmith`, `openSmith`（呼叫 `window.__roSmithBridge`） | `v1.33` | 品質篩選含傳說 T4 與細分「神器T3／神器T4」、二轉／天賦技能歸類（`PLG-004`）、裝備中置頂、快取與 40 件分頁、支援飾品頭飾穿脫與取代廣場鐵匠選項 |
 | `PLG-ENCHANT` | 附魔重鑄師 NPC 視窗 | `ro-survivors-frontend-2026-12-02/toolbox.js` | `openEnchanterModal`, `openEnchanter`（呼叫 `window.__roEnchanterCore`） | `v1.33` | 基礎費率 150/400/800/1200（數值）、250/600/1200/1800（技能），獨立 +50% 遞增各上限 10 次，超過現有點數 10% 跳確認警告 |
 | `PLG-SAVE` | 本機存檔匯出匯入與 GitHub Gist 雲端同步 | `ro-survivors-frontend-2026-12-02/toolbox.js` | `pushToCloud`, `pullFromCloud`, `snapshotGameSaves` | `v1.33` | 已有 `gistId` 時直接 `PATCH`、排除 `CLOUD_KEY` 與 `autoplay` 設定、60 秒冷卻與 403/429 自動暫停 15 分鐘 |
 | `PLG-CHANGELOG` | 三語系版本更新公告欄 | `ro-survivors-frontend-2026-12-02/toolbox.js` | `TOOLBOX_CHANGELOG` | `v1.33` | 位於「💾 存檔」分頁，白話繁中/EN/JA |
@@ -32,11 +32,11 @@
 
 | 功能 ID | 功能名稱 | 對應程式碼路徑 | 主要介面/函式 | 目前版本 | 備註 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `BRIDGE-AUTOPLAY` | 掛機橋接掛鉤（選牌、大鐘、紅區、結算、職業清單） | `ro-survivors-frontend-2026-12-02/build/main-B5fPZH1M.js` | `window.__roAutoplay.bind`（`getClassContext`, `replayLastStage`, `getChestSchema`, `getPerksCap`）、`dE`、`uE`、`ke()`→`onTelegraph`、`H22_STAGE_START`、`H28_RUN_END` | `2.0.0` | `getClassContext` 合併 `yg(ch).learned` 與 `ch.promotion`；`H22`/`H28`/`H01` 補齊 `isWorldBoss` 與 `isGlastStoryRun`/`BIOLAB_STORY_ID` 防護；`onRunEnd` 排除一般小怪共用卡（`BOT-001`） |
+| `BRIDGE-AUTOPLAY` | 掛機橋接掛鉤（選牌、大鐘、紅區、結算、職業清單） | `ro-survivors-frontend-2026-12-02/build/main-B5fPZH1M.js` | `window.__roAutoplay.bind`（`getActiveClassId`, `getClassContext`, `replayLastStage`, `getChestSchema`, `getPerksCap`）、`dE`、`uE`、`ke()`→`onTelegraph`、`H22_STAGE_START`、`H28_RUN_END` | `2.0.0` | `getClassContext` 依 `ch.promotion \|\| ch.job` 分支建頁並透過 `Ju(ch)` 顯示超二轉職稱；`H22`/`H28`/`H01` 補齊 `isWorldBoss` 與 `isGlastStoryRun`/`BIOLAB_STORY_ID` 防護；`onRunEnd` 排除一般小怪共用卡（`BOT-001`） |
 | `BRIDGE-TOOLBOX` | 工具箱帳號與屬性橋接 | `ro-survivors-frontend-2026-12-02/build/main-B5fPZH1M.js` | `window.__roToolbox.bindAccount`（`Pt`, `Yo`, `Jv`, `jE`, `getLang`, `skillName`）、`H07_DROP_RATE_DR`、`H20_TICK_AND_SPEED` | `2.0.0` | `H20` 傳入遊戲實例 `W` 給 `getSpeed(orig, W)`；`Dr(a)` 傳入 `(dt, dt, void 0)` 避免掉率 `NaN` |
 | `BRIDGE-SHOP` | 賣裝橋接介面 | `ro-survivors-frontend-2026-12-02/build/main-B5fPZH1M.js` | `window.__roShopBridge`（`getSellPrice`, `getTier`, `getEquippedUids`, `getAccount`, `saveAccount`, `isStarter`） | `2.0.0` | 供工具箱一鍵賣裝與掛機結算自動賣裝共用 |
-| `BRIDGE-SMITH` | 衝裝與穿脫橋接介面 | `ro-survivors-frontend-2026-12-02/build/main-B5fPZH1M.js` | `window.__roSmithBridge`（`getContext`, `isRefinable`, `getRefinableItems`, `getMeta`, `refine`, `toggleEquip`） | `2.0.0` | `__getSkillJob` 補掃二轉技能並映射六大職系；`refine` 失敗清空卡片對齊原版；`getRefinableItems` 快取 `st(a)` |
-| `BRIDGE-ENCHANT` | 附魔核心注入介面 | `ro-survivors-frontend-2026-12-02/build/soul_linker-JI7_ZzFw.js` | `window.__roEnchanterCore`（`rerollSkill`, `rerollSlot`, `formatAffix`） | `2.0.0` | 由 `SL01_ENCHANTER_CORE` 補丁注入（`PLG-002`） |
+| `BRIDGE-SMITH` | 衝裝與穿脫橋接介面 | `ro-survivors-frontend-2026-12-02/build/main-B5fPZH1M.js` | `window.__roSmithBridge`（`getContext`, `isRefinable`, `getRefinableItems`, `getMeta`, `refine`, `toggleEquip`） | `2.0.0` | `__getSkillJob` 優先查詢 `window.__roEnchanterCore.getSkillJob` 並補齊 `dancer`；`refine` 失敗清空卡片對齊原版；`getRefinableItems` 快取 `st(a)` |
+| `BRIDGE-ENCHANT` | 附魔核心注入介面 | `ro-survivors-frontend-2026-12-02/build/soul_linker-JI7_ZzFw.js` | `window.__roEnchanterCore`（`rerollSkill`, `rerollSlot`, `formatAffix`, `getSkillJob`） | `2.0.0` | 由 `SL01_ENCHANTER_CORE` 補丁注入；`getSkillJob` 透過 `Xo.damaging` 完整分類一轉與 13 個二轉天賦傷害技（`PLG-004`） |
 
 ## 四、補丁腳本、快取與部署
 

@@ -2,8 +2,8 @@
 id: BOT-004
 title: 超二轉（進階二轉）完整適配：技能射程讀取、同系分支獨立腳本與超二轉職稱顯示
 version: 1.0
-updated: 2026-12-16 11:38
-status: ready
+updated: 2026-12-16 11:46
+status: done
 depends_on: []
 related_features: [BOT-MOVE, BOT-PICK, BRIDGE-AUTOPLAY, INFRA-PATCH]
 ---
