@@ -27,3 +27,4 @@
 | `BOT-005` | `bot` | 自動處理單人死亡「卡普拉復活詢問」畫面，並取消單次測試強制勾選「彈窗再自動選」 | `1.1` | `2026-12-16 14:35` | `done` | `specs/bot/auto-handle-revive-offer.md` |
 | `PLG-005` | `plugin` | 強化版衝裝視窗支援單件連衝與多件批量精煉（+4 至 +10 自選） | `1.0` | `2026-12-16 14:35` | `done` | `specs/plugin/batch-refine.md` |
 | `BOT-006` | `bot` | 自訂戰利品置頂與 OLED 暗屏揭露，並整合「1 場」上限取代單次測試鈕 | `1.0` | `2026-12-16 14:35` | `done` | `specs/bot/custom-loot-pin-filter.md` |
+| `BOT-007` | `bot` | OLED 省電暗幕開啟時自動靜音遊戲，解鎖後自動恢復 | `1.0` | `2026-12-16 14:51` | `ready` | `specs/bot/saver-auto-mute.md` |
