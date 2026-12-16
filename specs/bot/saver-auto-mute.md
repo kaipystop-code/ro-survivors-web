@@ -2,8 +2,8 @@
 id: BOT-007
 title: OLED 省電暗幕開啟時自動靜音遊戲，解鎖後自動恢復
 version: 1.0
-updated: 2026-12-16 14:51
-status: ready
+updated: 2026-12-16 14:58
+status: done
 depends_on: []
 related_features: [BOT-LOOP, BRIDGE-AUTOPLAY, INFRA-PATCH]
 ---

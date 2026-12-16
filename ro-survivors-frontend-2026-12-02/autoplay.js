@@ -32,6 +32,7 @@
       l13: false,
     },
     lootPinnedOnly: false,
+    saverMute: true,
     maxLosses: 3, // 0 = disabled, or 1 | 3 | 5
     maxMinutes: 0, // 0 = unlimited, or 15 | 30 | 60 | 120
     vibrateOnCard: true,
@@ -226,6 +227,7 @@
           return d;
         })(),
         lootPinnedOnly: Boolean(p.lootPinnedOnly),
+        saverMute: p.saverMute !== undefined ? Boolean(p.saverMute) : true,
         maxLosses: [0, 1, 3, 5].includes(Number(p.maxLosses)) ? Number(p.maxLosses) : 3,
         maxMinutes: [0, 15, 30, 60, 120].includes(Number(p.maxMinutes)) ? Number(p.maxMinutes) : 0,
         vibrateOnCard: p.vibrateOnCard !== undefined ? Boolean(p.vibrateOnCard) : true,
@@ -353,6 +355,13 @@
   }
 
   const AUTOPLAY_CHANGELOG = [
+    {
+      ver: "v2.12",
+      date: "2026-12-16",
+      items: [
+        ["新增", "開啟「OLED 省電暗幕」時會自動暫時靜音遊戲音樂與音效，長按解鎖或按 ESC 離開暗幕後自動恢復原音量（可於設定關閉）。", "Added auto-mute for game BGM and SFX while OLED Power-Saver is active, automatically restoring volume on unlock (configurable in Settings).", "省電力ダークモード中にゲームBGM・効果音を自動ミュートし、解除時に元の音量へ戻す機能を追加しました（設定で切替可能）。"],
+      ],
+    },
     {
       ver: "v2.11",
       date: "2026-12-16",
@@ -2150,7 +2159,7 @@
     const movePart = moveStatusText ? `<div class="ro-ap-sv-dim">${moveStatusText}</div>` : "";
 
     saverInfoEl.innerHTML = `
-      <div class="ro-ap-sv-title">🌙 ${tl("省電暗幕掛機中", "OLED Power-Saver", "省電力ダークモード")}</div>
+      <div class="ro-ap-sv-title">🌙 ${tl("省電暗幕掛機中", "OLED Power-Saver", "省電力ダークモード")}${state.saverMute ? " 🔇" : ""}</div>
       <div class="ro-ap-sv-stage">${getLastStageLabel()} · ${state.enabled ? tl("循環 ON", "Loop ON", "周回ON") : tl("循環 OFF", "Loop OFF", "周回OFF")}</div>
       ${movePart}
       <div class="ro-ap-sv-row">${tl("場次", "Runs", "回数")} <b>${session.runs}${capStr}</b> (${tl("勝", "W", "勝")} ${session.wins} / ${tl("敗", "L", "敗")} ${session.losses})</div>
@@ -2163,8 +2172,14 @@
     `;
   }
 
+  function syncSaverMute() {
+    const wantMute = Boolean(saverOpen && state.saverMute);
+    try { bridge?.setSaverMute?.(wantMute); } catch {}
+  }
+
   function openSaver() {
     saverOpen = true;
+    syncSaverMute();
     if (modalOpen) {
       modalOpen = false;
       modalEl && modalEl.classList.remove("open");
@@ -2189,6 +2204,7 @@
 
   function closeSaver() {
     saverOpen = false;
+    syncSaverMute();
     saverEl && saverEl.classList.remove("show");
     if (saverTickTimer) {
       clearInterval(saverTickTimer);
@@ -2840,7 +2856,7 @@
     if (fabLabel) {
       fabLabel.textContent = state.fabIconOnly ? "🔁" : tl("🔁 自動重開", "🔁 Auto-Loop", "🔁 自動周回");
     }
-    setText("ro-ap-title", tl("🔁 自動掛機 v2.11（獨立模組）", "🔁 Auto-Loop v2.11", "🔁 自動周回 v2.11（独立）"));
+    setText("ro-ap-title", tl("🔁 自動掛機 v2.12（獨立模組）", "🔁 Auto-Loop v2.12", "🔁 自動周回 v2.12（独立）"));
     renderNewsBox();
     setText("ro-ap-sec-loop", tl("循環重開與停損規則", "Loop & Stop-Loss Rules", "自動再出撃・停止ルール"));
     setText("ro-ap-sec-move", tl("精簡撿物與月夜貓躲鐘", "Pickup & Moonlight Bell", "回収・月夜猫安全圏"));
@@ -2917,6 +2933,7 @@
     setChkLabel("ro-ap-stop-bat", tl("<b>低電量自動停刷</b>（未充電且電量 ≤ 20% 自動停止）", "<b>Low Battery Stop</b> (≤ 20% unplugged)", "<b>低バッテリー自動停止</b>（20%以下）"));
     setChkLabel("ro-ap-wakelock", tl("<b>手機螢幕常亮（Wake Lock 防鎖屏）</b>", "<b>Keep Screen Awake (Wake Lock)</b>", "<b>画面スリープ防止（Wake Lock）</b>"));
     setChkLabel("ro-ap-icon-only", tl("<b>按鈕只顯示圖示（迷你圓鈕，不擋畫面）</b>", "<b>Icon-only Mini Button</b>", "<b>アイコンのみ表示</b>"));
+    setChkLabel("ro-ap-saver-mute", tl("🌙 省電暗幕開啟時自動靜音遊戲（解鎖後恢復）", "🌙 Auto-Mute Game in OLED Saver (restores on unlock)", "🌙 省電力暗幕中はゲームを自動ミュート（解除で復元）"));
 
     if (modeGrid) {
       for (const b of modeGrid.querySelectorAll("button")) {
@@ -3053,6 +3070,8 @@
     if (chkStopBattery) chkStopBattery.checked = state.stopLowBattery;
     if (chkWakeLock) chkWakeLock.checked = state.wakeLock;
     if (chkFabIconOnly) chkFabIconOnly.checked = state.fabIconOnly;
+    const saverMuteRef = document.getElementById("ro-ap-saver-mute");
+    if (saverMuteRef) saverMuteRef.checked = Boolean(state.saverMute);
 
     if (replayNowBtn) replayNowBtn.disabled = !canReplayCurrent();
 
@@ -3432,7 +3451,7 @@
     modalEl.innerHTML = `
       <div id="ro-ap-panel">
         <div class="ro-ap-head">
-          <div class="ro-ap-title" id="ro-ap-title">🔁 自動掛機 v2.11（獨立模組）</div>
+          <div class="ro-ap-title" id="ro-ap-title">🔁 自動掛機 v2.12（獨立模組）</div>
           <button type="button" class="ro-ap-close" id="ro-ap-close">✕</button>
         </div>
 
@@ -3554,6 +3573,7 @@
           <div class="ro-ap-sub-lbl" id="ro-ap-lbl-pos">按鈕位置：</div>
           <div class="ro-ap-grid" id="ro-ap-pos-grid" style="margin-bottom:8px;"></div>
           <label class="ro-ap-chk"><input type="checkbox" id="ro-ap-icon-only" /><span></span></label>
+          <label class="ro-ap-chk"><input type="checkbox" id="ro-ap-saver-mute" /><span></span></label>
         </div>
 
         <div class="ro-ap-sec" data-tab="cfg" id="ro-ap-news-sec">
@@ -3626,6 +3646,7 @@
     chkStopBattery = document.getElementById("ro-ap-stop-bat");
     chkWakeLock = document.getElementById("ro-ap-wakelock");
     chkFabIconOnly = document.getElementById("ro-ap-icon-only");
+    const saverMuteEl = document.getElementById("ro-ap-saver-mute");
 
     function buildButtons(container, values, onSelect) {
       for (const v of values) {
@@ -3718,6 +3739,7 @@
     chkStopBattery.onchange = () => { state.stopLowBattery = chkStopBattery.checked; saveState(); refreshUI(); };
     chkWakeLock.onchange = () => { state.wakeLock = chkWakeLock.checked; saveState(); void syncWakeLock(); refreshUI(); };
     chkFabIconOnly.onchange = () => { state.fabIconOnly = chkFabIconOnly.checked; saveState(); refreshUI(); };
+    if (saverMuteEl) saverMuteEl.onchange = () => { state.saverMute = saverMuteEl.checked; saveState(); syncSaverMute(); updateSaver(); };
 
     const openModal = () => {
       modalOpen = true;

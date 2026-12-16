@@ -955,6 +955,25 @@
     };
     const QUAL_COLORS = ["#cfd7e6", "#8fd98f", "#7ab8ff", "#d49cff", "#ffcf6e", "#ff8a75"];
 
+    const matchesFilter = ({ it, meta }) => {
+      const q = it.quality ?? 0;
+      const t = meta.tier || 1;
+      if (fQual === "leg1" && !(q === 4 && t === 1)) return false;
+      if (fQual === "leg2" && !(q === 4 && t === 2)) return false;
+      if (fQual === "leg3" && !(q === 4 && t === 3)) return false;
+      if (fQual === "leg4" && !(q === 4 && t === 4)) return false;
+      if (fQual === "relic3" && !(q >= 5 && t === 3)) return false;
+      if (fQual === "relic4" && !(q >= 5 && t >= 4)) return false;
+      if (fSkill !== "all" && meta.skillJobGroup !== fSkill) return false;
+      if (fStat !== "all" && meta.primaryStat !== fStat) return false;
+      if (fSlot === "weapon" && meta.slotKind !== "weapon" && meta.slotCategory !== "weapon") return false;
+      if (fSlot === "armor" && (!meta.refinable || meta.slotKind === "weapon")) return false;
+      if (fSlot === "other" && meta.refinable) return false;
+      if (fWearableOnly && !meta.wearable) return false;
+      if (fRefinableOnly && !meta.refinable) return false;
+      return true;
+    };
+
     const renderFilters = () => {
       const fEl = modal.querySelector("#ro-sm-filters");
       fEl.innerHTML = "";
@@ -1025,8 +1044,8 @@
       wChkRow.appendChild(rChk);
       wChkRow.appendChild(rSp);
       fEl.appendChild(wChkRow);
-      const maxRef = Math.max(4, Number(cachedCtx.maxRefine) || 10);
-      const safeRef = Number(cachedCtx.safeRefine) || 4;
+      const maxRef = Math.max(4, Number(cachedCtx?.maxRefine) || 10);
+      const safeRef = Number(cachedCtx?.safeRefine) || 4;
       if (batchTarget > maxRef) batchTarget = maxRef;
       const batchRow = document.createElement("div");
       batchRow.style.cssText = "display:flex;align-items:center;gap:6px;margin-top:4px;flex-wrap:wrap;";
@@ -1112,7 +1131,6 @@
     };
 
     const renderAll = () => {
-      renderFilters();
       if (dirtyCache || !cachedCtx || !cachedItems) {
         cachedCtx = bridge.getContext();
         cachedItems = typeof bridge.getRefinableItems === "function"
@@ -1120,6 +1138,7 @@
           : (cachedCtx?.char?.inventory || []).filter((it) => bridge.isRefinable(it)).map((it) => ({ it, meta: bridge.getMeta(it) }));
         dirtyCache = false;
       }
+      renderFilters();
       const ctx = cachedCtx;
       const ch = ctx?.char;
       const acc = ctx?.account;
@@ -1132,24 +1151,6 @@
       }
 
       const equippedItems = cachedItems.filter((x) => x.meta.equipped).sort((a, b) => b.meta.gs - a.meta.gs);
-      const matchesFilter = ({ it, meta }) => {
-        const q = it.quality ?? 0;
-        const t = meta.tier || 1;
-        if (fQual === "leg1" && !(q === 4 && t === 1)) return false;
-        if (fQual === "leg2" && !(q === 4 && t === 2)) return false;
-        if (fQual === "leg3" && !(q === 4 && t === 3)) return false;
-        if (fQual === "leg4" && !(q === 4 && t === 4)) return false;
-        if (fQual === "relic3" && !(q >= 5 && t === 3)) return false;
-        if (fQual === "relic4" && !(q >= 5 && t >= 4)) return false;
-        if (fSkill !== "all" && meta.skillJobGroup !== fSkill) return false;
-        if (fStat !== "all" && meta.primaryStat !== fStat) return false;
-        if (fSlot === "weapon" && meta.slotKind !== "weapon" && meta.slotCategory !== "weapon") return false;
-        if (fSlot === "armor" && (!meta.refinable || meta.slotKind === "weapon")) return false;
-        if (fSlot === "other" && meta.refinable) return false;
-        if (fWearableOnly && !meta.wearable) return false;
-        if (fRefinableOnly && !meta.refinable) return false;
-        return true;
-      };
       const filteredBag = cachedItems.filter((entry) => !entry.meta.equipped && matchesFilter(entry)).sort((a, b) => b.meta.gs - a.meta.gs);
 
       const allVisible = [...equippedItems, ...filteredBag];
@@ -2253,7 +2254,7 @@
     modal.innerHTML = `
       <div id="ro-tb-panel">
         <div class="ro-tb-head">
-          <div class="ro-tb-title">⚙️ 單機外掛工具箱 v1.34</div>
+          <div class="ro-tb-title">⚙️ 單機外掛工具箱 v1.35</div>
           <button class="ro-tb-close" id="ro-tb-close" type="button">✕</button>
         </div>
 
@@ -2441,6 +2442,13 @@
     document.body.appendChild(modal);
 
     const TOOLBOX_CHANGELOG = [
+      {
+        ver: "v1.35",
+        date: "2026-12-16",
+        items: [
+          ["修正", "修復強化版衝裝視窗打開時因資料尚未載入導致裝備清單空白，以及批量精煉按鈕無法讀取篩選條件的問題。", "Fixed Enhanced Smith modal showing an empty item list on open and batch refine failing to read current filters.", "強化精錬ウィンドウを開いた際に装備一覧が空になる不具合と、一括精錬が絞り込み条件を参照できない不具合を修正しました。"],
+        ],
+      },
       {
         ver: "v1.34",
         date: "2026-12-16",
