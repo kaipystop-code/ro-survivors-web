@@ -19,7 +19,19 @@
     enabled: false,
     mode: "all", // "all" | "win"
     delaySec: 3, // 1 | 3 | 5 | 10
-    maxRuns: 0, // 0 = unlimited, or 10 | 30 | 50 | 100
+    maxRuns: 0, // 0 = unlimited, or 1 | 10 | 30 | 50 | 100
+    reviveMode: "skip", // "skip" | "revive" | "manual"
+    lootPins: {
+      mvp: true,
+      mini: true,
+      card: false,
+      egg: false,
+      r4: true,
+      r13: true,
+      l4: false,
+      l13: false,
+    },
+    lootPinnedOnly: false,
     maxLosses: 3, // 0 = disabled, or 1 | 3 | 5
     maxMinutes: 0, // 0 = unlimited, or 15 | 30 | 60 | 120
     vibrateOnCard: true,
@@ -204,7 +216,16 @@
         enabled: Boolean(p.enabled),
         mode: p.mode === "win" ? "win" : "all",
         delaySec: [1, 3, 5, 10].includes(Number(p.delaySec)) ? Number(p.delaySec) : 3,
-        maxRuns: [0, 10, 30, 50, 100].includes(Number(p.maxRuns)) ? Number(p.maxRuns) : 0,
+        maxRuns: [0, 1, 10, 30, 50, 100].includes(Number(p.maxRuns)) ? Number(p.maxRuns) : 0,
+        reviveMode: ["skip", "revive", "manual"].includes(p.reviveMode) ? p.reviveMode : "skip",
+        lootPins: (() => {
+          const d = { ...defaultState.lootPins };
+          if (p.lootPins && typeof p.lootPins === "object") {
+            for (const k of Object.keys(d)) if (p.lootPins[k] !== undefined) d[k] = Boolean(p.lootPins[k]);
+          }
+          return d;
+        })(),
+        lootPinnedOnly: Boolean(p.lootPinnedOnly),
         maxLosses: [0, 1, 3, 5].includes(Number(p.maxLosses)) ? Number(p.maxLosses) : 3,
         maxMinutes: [0, 15, 30, 60, 120].includes(Number(p.maxMinutes)) ? Number(p.maxMinutes) : 0,
         vibrateOnCard: p.vibrateOnCard !== undefined ? Boolean(p.vibrateOnCard) : true,
@@ -332,6 +353,15 @@
   }
 
   const AUTOPLAY_CHANGELOG = [
+    {
+      ver: "v2.11",
+      date: "2026-12-16",
+      items: [
+        ["新增", "單人死亡出現「卡普拉復活詢問」時可設定自動跳過結算、自動復活或手動等待，解決掛機卡死問題。", "Added auto-handling for the solo Kafra revive prompt (skip to summary, auto-revive, or manual wait).", "ソロ死亡時の復活確認画面を自動処理する設定（決済へスキップ／自動復活／手動）を追加しました。"],
+        ["強化", "紀錄分頁新增 8 類戰利品自訂置頂與暗屏顯示按鈕、只顯示置頂項目過濾開關，並補齊裝備 [T1~T4] 階級標記。", "Added 8 customizable loot pin toggles (synced with OLED saver), a pinned-only filter, and [T1–T4] tags on all gear.", "戦利品の8分類ピン留め＆省電力表示切替、ピン留め限定フィルター、全装備への[T1〜T4]表記を追加しました。"],
+        ["調整", "目標場次上限加入「1場」選項並移除重複的「單次測試」按鈕。", "Added a 1-run option to max runs and removed the redundant Single Test button.", "目標周回数の上限に「1回」を追加し、重複していた単発テストボタンを削除しました。"],
+      ],
+    },
     {
       ver: "v2.10",
       date: "2026-12-16",
@@ -1574,6 +1604,45 @@
     refreshUI();
   }
 
+  let internalRestartClick = false;
+  let reviveTimer = null;
+  let reviveHandledBtn = null;
+
+  function scheduleReviveCheck() {
+    if (reviveTimer) { clearTimeout(reviveTimer); reviveTimer = null; }
+    if (!state.enabled || state.reviveMode === "manual") return;
+    if (!isGameoverVisible()) return;
+    const btnRevive = document.getElementById("btn-revive");
+    if (!btnRevive || btnRevive === reviveHandledBtn) return;
+    if (isAnyOverlayBlocking()) return;
+    reviveTimer = setTimeout(() => {
+      reviveTimer = null;
+      if (!state.enabled || state.reviveMode === "manual") return;
+      if (!isGameoverVisible() || isAnyOverlayBlocking()) return;
+      const curRevive = document.getElementById("btn-revive");
+      const curRestart = document.getElementById("btn-restart");
+      if (!curRevive || curRevive === reviveHandledBtn) return;
+      reviveHandledBtn = curRevive;
+      if (state.reviveMode === "revive" && !curRevive.disabled) {
+        curRevive.click();
+        session.lastStatus = tl("👼 已自動使用卡普拉復活", "👼 Auto-revived with Kafra", "👼 自動復活しました");
+        pushDecisionLog({ type: "revive", tag: "Revive", pick: "👼 Auto Revive" });
+        updateSaver();
+        refreshUI();
+      } else if (curRestart) {
+        const lowKafra = state.reviveMode === "revive" && curRevive.disabled;
+        internalRestartClick = true;
+        try { curRestart.click(); } finally { internalRestartClick = false; }
+        session.lastStatus = lowKafra
+          ? tl("⚠️ 卡普拉點數不足，改直接結算", "⚠️ Low Kafra — skipped revive", "⚠️ ポイント不足のため決済へ")
+          : tl("⏭️ 跳過復活，進入結算", "⏭️ Skipped revive → Summary", "⏭️ 復活をスキップして決済へ");
+        pushDecisionLog({ type: "revive", tag: "Revive", pick: lowKafra ? "⚠️ Low Kafra → Restart" : "⏭️ Skip → Restart" });
+        updateSaver();
+        refreshUI();
+      }
+    }, 800);
+  }
+
   function isGameoverVisible() {
     const el = document.getElementById("gameover");
     return Boolean(el && !el.classList.contains("hidden"));
@@ -2087,7 +2156,7 @@
       <div class="ro-ap-sv-row">${tl("場次", "Runs", "回数")} <b>${session.runs}${capStr}</b> (${tl("勝", "W", "勝")} ${session.wins} / ${tl("敗", "L", "敗")} ${session.losses})</div>
       <div class="ro-ap-sv-row">${tl("裝備", "Gear", "装備")} <b>${session.loot}</b> · ${tl("卡片", "Cards", "カード")} <b>${session.cards}</b> · ${tl("蛋", "Eggs", "卵")} <b>${session.eggs}</b>${timerPart}${batPart}</div>
       ${(() => {
-        const rares = getSortedLootItems().filter((x) => getLootRank(x) <= 2);
+        const rares = getSortedLootItems().filter(isLootPinned);
         if (!rares.length) return `<div class="ro-ap-sv-dim" style="margin-top:6px;opacity:.45;">${tl("稀有掉落：暫無", "Rare Drops: None", "レアドロップ：なし")}</div>`;
         return `<div style="margin-top:7px;display:flex;flex-wrap:wrap;gap:4px;justify-content:center;">${rares.map((x) => { const f = formatLootTag(x, true); return `<span class="ro-ap-loot-tag" style="font-size:10px;padding:1px 5px;${f.style}">${f.html}</span>`; }).join("")}</div>`;
       })()}
@@ -2679,32 +2748,55 @@
       .join("");
   }
 
+  function getLootCategoryKey(it) {
+    if (it.type === "card") {
+      if (it.cardRank === "mvp") return "mvp";
+      if (it.cardRank === "mini") return "mini";
+      return "card";
+    }
+    if (it.type === "egg") return "egg";
+    const q = Number(it.q) || 0;
+    const tr = Math.max(1, Number(it.tier) || 1);
+    if (q >= 5) return tr >= 4 ? "r4" : "r13";
+    if (q === 4) return tr >= 4 ? "l4" : "l13";
+    return "other";
+  }
+
+  function isLootPinned(it) {
+    const k = getLootCategoryKey(it);
+    return Boolean(state.lootPins?.[k]);
+  }
+
+  const LOOT_RANK_ORDER = { mvp: 0, mini: 1, r4: 2, r13: 3, l4: 4, l13: 5, card: 6, egg: 7, other: 8 };
   function getLootRank(it) {
-    if (it.type === "card" && it.cardRank === "mvp") return 0;
-    if (it.type === "card" && it.cardRank === "mini") return 1;
-    if (it.type === "gear" && (Number(it.q) || 0) >= 5) return 2;
-    if (it.type === "card") return 3;
-    if (it.type === "egg") return 4;
-    return 5;
+    return LOOT_RANK_ORDER[getLootCategoryKey(it)] ?? 8;
   }
 
   function formatLootTag(it, dim = false) {
-    const rk = getLootRank(it);
+    const cat = getLootCategoryKey(it);
+    const pinned = isLootPinned(it);
     const safeName = esc(it.name);
     const cnt = it.count > 1 ? ` ×${it.count}` : "";
-    if (rk === 0) return { html: `👑 ${safeName}${cnt}`, style: dim ? "color:#a8864c;border-color:#a8864c44;" : "color:#ffe27a;border-color:#ff6b57;background:rgba(255,100,70,0.16);font-weight:700;" };
-    if (rk === 1) return { html: `🔶 ${safeName}${cnt}`, style: dim ? "color:#9d7b4b;border-color:#9d7b4b44;" : "color:#ffcf80;border-color:#ff9f40;background:rgba(255,160,60,0.14);font-weight:700;" };
-    if (rk === 2) {
+    if (cat === "mvp") return { html: `👑 ${safeName}${cnt}`, style: dim ? "color:#a8864c;border-color:#a8864c44;" : pinned ? "color:#ffe27a;border-color:#ff6b57;background:rgba(255,100,70,0.16);font-weight:700;" : "color:#ffe27a;border-color:#ffe27a44;" };
+    if (cat === "mini") return { html: `🔶 ${safeName}${cnt}`, style: dim ? "color:#9d7b4b;border-color:#9d7b4b44;" : pinned ? "color:#ffcf80;border-color:#ff9f40;background:rgba(255,160,60,0.14);font-weight:700;" : "color:#ffcf80;border-color:#ffcf8044;" };
+    if (cat === "r4" || cat === "r13") {
       const tLbl = ` [T${Math.max(1, Number(it.tier) || 1)}]`;
-      return { html: `✨ ${safeName}${tLbl}${cnt}`, style: dim ? "color:#8a6b9e;border-color:#8a6b9e44;" : "color:#f2a8ff;border-color:#e06cff;background:rgba(220,90,255,0.14);font-weight:700;" };
+      return { html: `✨ ${safeName}${tLbl}${cnt}`, style: dim ? "color:#8a6b9e;border-color:#8a6b9e44;" : pinned ? "color:#f2a8ff;border-color:#e06cff;background:rgba(220,90,255,0.14);font-weight:700;" : "color:#f2a8ff;border-color:#f2a8ff44;" };
+    }
+    if (cat === "l4" || cat === "l13") {
+      const tLbl = ` [T${Math.max(1, Number(it.tier) || 1)}]`;
+      return { html: `⚔️ ${safeName}${tLbl}${cnt}`, style: dim ? "color:#9e8152;border-color:#9e815244;" : pinned ? "color:#ffcf6e;border-color:#ffb84d;background:rgba(255,184,77,0.14);font-weight:700;" : "color:#ffb84d;border-color:#ffb84d55;" };
     }
     const icon = it.type === "card" ? "🃏" : it.type === "egg" ? "🥚" : "⚔️";
+    const tLbl = it.type === "gear" ? ` [T${Math.max(1, Number(it.tier) || 1)}]` : "";
     const color = it.type === "card" ? "#ffd573" : QUALITY_COLORS[Math.max(0, Math.min(QUALITY_COLORS.length - 1, it.q))];
-    return { html: `${icon} ${safeName}${cnt}`, style: `color:${color};border-color:${color}55;` };
+    return { html: `${icon} ${safeName}${tLbl}${cnt}`, style: `color:${color};border-color:${color}55;` };
   }
 
   function getSortedLootItems() {
     return [...session.lootLog.values()].sort((a, b) => {
+      const pa = isLootPinned(a) ? 1 : 0, pb = isLootPinned(b) ? 1 : 0;
+      if (pa !== pb) return pb - pa;
       const ra = getLootRank(a), rb = getLootRank(b);
       if (ra !== rb) return ra - rb;
       if (b.q !== a.q) return b.q - a.q;
@@ -2719,7 +2811,12 @@
       lootListEl.innerHTML = `<span class="ro-ap-empty">${tl("尚無掉落明細", "No loot recorded yet", "ドロップ履歴なし")}</span>`;
       return;
     }
-    const items = getSortedLootItems();
+    let items = getSortedLootItems();
+    if (state.lootPinnedOnly) items = items.filter(isLootPinned);
+    if (!items.length) {
+      lootListEl.innerHTML = `<span class="ro-ap-empty">${tl("尚無符合置頂條件的掉落", "No pinned loot items yet", "ピン留め対象のドロップなし")}</span>`;
+      return;
+    }
     lootListEl.innerHTML = items
       .map((it) => {
         const f = formatLootTag(it, false);
@@ -2743,7 +2840,7 @@
     if (fabLabel) {
       fabLabel.textContent = state.fabIconOnly ? "🔁" : tl("🔁 自動重開", "🔁 Auto-Loop", "🔁 自動周回");
     }
-    setText("ro-ap-title", tl("🔁 自動掛機 v2.10（獨立模組）", "🔁 Auto-Loop v2.10", "🔁 自動周回 v2.10（独立）"));
+    setText("ro-ap-title", tl("🔁 自動掛機 v2.11（獨立模組）", "🔁 Auto-Loop v2.11", "🔁 自動周回 v2.11（独立）"));
     renderNewsBox();
     setText("ro-ap-sec-loop", tl("循環重開與停損規則", "Loop & Stop-Loss Rules", "自動再出撃・停止ルール"));
     setText("ro-ap-sec-move", tl("精簡撿物與月夜貓躲鐘", "Pickup & Moonlight Bell", "回収・月夜猫安全圏"));
@@ -2783,7 +2880,6 @@
     setText("ro-ap-lbl-engage", tl("⚔️ 交戰距離風格：", "⚔️ Engage Distance:", "⚔️ 交戦距離："));
     setText("ro-ap-sec-autosell", tl("🧹 結算自動賣低階裝備", "🧹 End-of-Run Auto-Sell", "🧹 終了時自動売却"));
     setText("ro-ap-quick-replay", tl("🔁 重開上一關", "🔁 Replay", "🔁 再出撃"));
-    setText("ro-ap-single-test", tl("🧪 單次測試", "🧪 1x Test", "🧪 単発テスト"));
     setText("ro-ap-open-saver", tl("🌙 暗幕", "🌙 Saver", "🌙 暗幕"));
     const apTabNames = {
       loop: tl("🔁 循環", "🔁 Loop", "🔁 周回"),
@@ -2835,6 +2931,34 @@
         b.textContent = b.dataset.val === "0" ? tl("無限", "Unlimited", "無制限") : `${b.dataset.val}${tl("場", "", "回")}`;
       }
     }
+    setText("ro-ap-lbl-revive", tl("死亡復活彈窗：", "On Death Revive:", "死亡復活ウィンドウ："));
+    const reviveGridEl = document.getElementById("ro-ap-revive-grid");
+    if (reviveGridEl) {
+      const rMap = {
+        skip: tl("跳過結算", "Skip → End", "スキップ決済"),
+        revive: tl("自動復活", "Auto Revive", "自動復活"),
+        manual: tl("手動等待", "Manual", "手動待機"),
+      };
+      for (const b of reviveGridEl.querySelectorAll("button")) b.textContent = rMap[b.dataset.val] || b.dataset.val;
+    }
+    setText("ro-ap-lbl-pins", tl("📌 置頂／暗屏顯示：", "📌 Pin & Saver Filter:", "📌 ピン留め／省電力表示："));
+    const pinsGridEl = document.getElementById("ro-ap-loot-pins-grid");
+    if (pinsGridEl) {
+      const pMap = {
+        mvp: tl("👑 MVP卡", "👑 MVP", "👑 MVP"),
+        mini: tl("🔶 Mini卡", "🔶 Mini", "🔶 Mini"),
+        r4: tl("✨ 神器T4", "✨ RelicT4", "✨ 神器T4"),
+        r13: tl("✨ 神器T1-3", "✨ Relic1-3", "✨ 神器1-3"),
+        l4: tl("⚔️ 傳說T4", "⚔️ LegT4", "⚔️ 伝説T4"),
+        l13: tl("⚔️ 傳說T1-3", "⚔️ Leg1-3", "⚔️ 伝説1-3"),
+        card: tl("🃏 一般卡", "🃏 Card", "🃏 通常カード"),
+        egg: tl("🥚 寵物蛋", "🥚 Egg", "🥚 ペット卵"),
+      };
+      for (const b of pinsGridEl.querySelectorAll("button")) {
+        b.textContent = pMap[b.dataset.pin] || b.dataset.pin;
+      }
+    }
+    setChkLabel("ro-ap-loot-pinned-only", tl("只顯示置頂項目（隱藏其他雜裝）", "Show pinned items only", "ピン留め項目のみ表示"));
     if (lossGrid) {
       for (const b of lossGrid.querySelectorAll("button")) {
         b.textContent = b.dataset.val === "0" ? tl("關閉", "Off", "無効") : `${b.dataset.val}${tl("次", "x", "連敗")}`;
@@ -2893,6 +3017,13 @@
     setActiveGrid(modeGrid, state.mode);
     setActiveGrid(delayGrid, state.delaySec);
     setActiveGrid(runsGrid, state.maxRuns);
+    setActiveGrid(document.getElementById("ro-ap-revive-grid"), state.reviveMode);
+    const pinsGridRef = document.getElementById("ro-ap-loot-pins-grid");
+    if (pinsGridRef) {
+      for (const b of pinsGridRef.querySelectorAll("button")) b.classList.toggle("active", Boolean(state.lootPins?.[b.dataset.pin]));
+    }
+    const pinnedOnlyRef = document.getElementById("ro-ap-loot-pinned-only");
+    if (pinnedOnlyRef) pinnedOnlyRef.checked = Boolean(state.lootPinnedOnly);
     setActiveGrid(lossGrid, state.maxLosses);
     setActiveGrid(timeGrid, state.maxMinutes);
     setActiveGrid(stratGrid, state.pickStrategy);
@@ -3301,14 +3432,13 @@
     modalEl.innerHTML = `
       <div id="ro-ap-panel">
         <div class="ro-ap-head">
-          <div class="ro-ap-title" id="ro-ap-title">🔁 自動掛機 v2.10（獨立模組）</div>
+          <div class="ro-ap-title" id="ro-ap-title">🔁 自動掛機 v2.11（獨立模組）</div>
           <button type="button" class="ro-ap-close" id="ro-ap-close">✕</button>
         </div>
 
         <div class="ro-ap-top-acts">
           <button type="button" class="ro-ap-btn primary ro-ap-main-toggle" id="ro-ap-toggle-main">▶ 啟動</button>
           <button type="button" class="ro-ap-btn" id="ro-ap-quick-replay">🔁 重開上一關</button>
-          <button type="button" class="ro-ap-btn" id="ro-ap-single-test">🧪 單次測試</button>
           <button type="button" class="ro-ap-btn ro-ap-saver-btn" id="ro-ap-open-saver">🌙 暗幕</button>
         </div>
 
@@ -3331,7 +3461,9 @@
           <div class="ro-ap-sub-lbl" id="ro-ap-lbl-loss">連續戰敗停損：</div>
           <div class="ro-ap-grid" id="ro-ap-loss-grid"></div>
           <div class="ro-ap-sub-lbl" id="ro-ap-lbl-time">定時停刷上限：</div>
-          <div class="ro-ap-grid" id="ro-ap-time-grid" style="margin-bottom:8px;"></div>
+          <div class="ro-ap-grid" id="ro-ap-time-grid"></div>
+          <div class="ro-ap-sub-lbl" id="ro-ap-lbl-revive">死亡復活彈窗：</div>
+          <div class="ro-ap-grid" id="ro-ap-revive-grid" style="margin-bottom:8px;"></div>
           <label class="ro-ap-chk"><input type="checkbox" id="ro-ap-vibe-card" /><span></span></label>
           <label class="ro-ap-chk"><input type="checkbox" id="ro-ap-stop-card" /><span></span></label>
           <label class="ro-ap-chk"><input type="checkbox" id="ro-ap-stop-bat" /><span></span></label>
@@ -3400,6 +3532,9 @@
         <div class="ro-ap-sec" data-tab="log">
           <h4 id="ro-ap-sec-stats">本輪戰績與戰利品明細</h4>
           <div class="ro-ap-stats" id="ro-ap-stats-box"></div>
+          <div class="ro-ap-sub-lbl" id="ro-ap-lbl-pins">📌 置頂／暗屏顯示：</div>
+          <div class="ro-ap-grid" id="ro-ap-loot-pins-grid" style="grid-template-columns:repeat(4,1fr);margin-bottom:4px;"></div>
+          <label class="ro-ap-chk" style="margin-bottom:6px;"><input type="checkbox" id="ro-ap-loot-pinned-only" /><span></span></label>
           <div class="ro-ap-loot-list" id="ro-ap-loot-list"></div>
           <div class="ro-ap-sub-lbl" id="ro-ap-lbl-dlog">📜 選牌決策日誌：</div>
           <div class="ro-ap-loot-list" id="ro-ap-decision-log"></div>
@@ -3458,6 +3593,9 @@
     modeGrid = document.getElementById("ro-ap-mode-grid");
     delayGrid = document.getElementById("ro-ap-delay-grid");
     runsGrid = document.getElementById("ro-ap-runs-grid");
+    const reviveGrid = document.getElementById("ro-ap-revive-grid");
+    const lootPinsGrid = document.getElementById("ro-ap-loot-pins-grid");
+    const lootPinnedOnlyEl = document.getElementById("ro-ap-loot-pinned-only");
     lossGrid = document.getElementById("ro-ap-loss-grid");
     timeGrid = document.getElementById("ro-ap-time-grid");
     stratGrid = document.getElementById("ro-ap-strat-grid");
@@ -3506,7 +3644,34 @@
 
     buildButtons(modeGrid, ["all", "win"], (v) => { state.mode = v; });
     buildButtons(delayGrid, [1, 3, 5, 10], (v) => { state.delaySec = v; });
-    buildButtons(runsGrid, [0, 10, 30, 50, 100], (v) => { state.maxRuns = v; });
+    buildButtons(runsGrid, [0, 1, 10, 30, 50, 100], (v) => { state.maxRuns = v; });
+    buildButtons(reviveGrid, ["skip", "revive", "manual"], (v) => { state.reviveMode = v; });
+    const PIN_KEYS = ["mvp", "mini", "r4", "r13", "l4", "l13", "card", "egg"];
+    if (lootPinsGrid) {
+      lootPinsGrid.innerHTML = "";
+      for (const k of PIN_KEYS) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "ro-ap-btn";
+        b.dataset.pin = k;
+        b.style.cssText = "padding:4px 4px;font-size:11px;";
+        b.onclick = () => {
+          state.lootPins[k] = !state.lootPins[k];
+          saveState();
+          renderLootLog();
+          updateSaver();
+          refreshUI();
+        };
+        lootPinsGrid.appendChild(b);
+      }
+    }
+    if (lootPinnedOnlyEl) {
+      lootPinnedOnlyEl.onchange = () => {
+        state.lootPinnedOnly = lootPinnedOnlyEl.checked;
+        saveState();
+        renderLootLog();
+      };
+    }
     buildButtons(lossGrid, [0, 1, 3, 5], (v) => { state.maxLosses = v; });
     buildButtons(timeGrid, [0, 15, 30, 60, 120], (v) => {
       state.maxMinutes = v;
@@ -3562,6 +3727,7 @@
     const closeModal = () => {
       modalOpen = false;
       modalEl.classList.remove("open");
+    scheduleReviveCheck();
       updateBanner();
     };
 
@@ -3575,13 +3741,6 @@
     };
     replayNowBtn.onclick = doQuickReplay;
     document.getElementById("ro-ap-quick-replay").onclick = doQuickReplay;
-    document.getElementById("ro-ap-single-test").onclick = () => {
-      state.maxRuns = 1;
-      state.popupPick = true;
-      setEnabled(true, false);
-      showToast(tl("🧪 已啟動單次測試（1 場＋彈窗再自動選）", "🧪 Single test started (1 run + popup)", "🧪 単発テスト開始（1回＋ポップアップ）"));
-      refreshUI();
-    };
 
     document.getElementById("ro-ap-dlog-copy").onclick = async () => {
       const txt = session.decisionLog
@@ -3762,10 +3921,17 @@
     const btnRestart = document.getElementById("btn-restart");
     if (btnRestart) {
       btnRestart.addEventListener("click", () => {
+        if (internalRestartClick) return;
         if (countdownTimer) {
           cancelCountdown(tl("已手動返回，取消本次倒數", "Returned manually — countdown canceled", "手動で戻ったためカウント解除"));
         }
       });
+    }
+    const gameoverEl = document.getElementById("gameover");
+    if (gameoverEl && typeof MutationObserver !== "undefined") {
+      const goObs = new MutationObserver(() => scheduleReviveCheck());
+      goObs.observe(gameoverEl, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
+      scheduleReviveCheck();
     }
 
     uiReady = true;

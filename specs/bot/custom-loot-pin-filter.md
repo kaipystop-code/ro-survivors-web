@@ -2,8 +2,8 @@
 id: BOT-006
 title: 自訂戰利品置頂與 OLED 暗屏揭露，並整合「1 場」上限取代單次測試鈕
 version: 1.0
-updated: 2026-12-16 14:28
-status: ready
+updated: 2026-12-16 14:35
+status: done
 depends_on: []
 related_features: [BOT-LOG, BOT-LOOP]
 ---

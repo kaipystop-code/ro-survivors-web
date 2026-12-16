@@ -941,6 +941,8 @@
     let cachedCtx = null;
     let cachedItems = null;
     let dirtyCache = true;
+    let batchTarget = 4;
+    let singleTarget = 4;
 
     const JOB_NAMES = {
       swordsman: tl("劍士", "Swordsman", "剣士"),
@@ -1023,6 +1025,90 @@
       wChkRow.appendChild(rChk);
       wChkRow.appendChild(rSp);
       fEl.appendChild(wChkRow);
+      const maxRef = Math.max(4, Number(cachedCtx.maxRefine) || 10);
+      const safeRef = Number(cachedCtx.safeRefine) || 4;
+      if (batchTarget > maxRef) batchTarget = maxRef;
+      const batchRow = document.createElement("div");
+      batchRow.style.cssText = "display:flex;align-items:center;gap:6px;margin-top:4px;flex-wrap:wrap;";
+      const bLbl = document.createElement("span");
+      bLbl.style.cssText = "font-size:11.5px;color:#b7c6e4;";
+      bLbl.textContent = tl("批量精煉：", "Batch:", "一括精錬:");
+      const bSel = document.createElement("select");
+      bSel.style.cssText = "background:#182136;color:#eef3ff;border:1px solid #35476e;border-radius:6px;padding:3px 6px;font-size:11.5px;";
+      for (let lv = 4; lv <= maxRef; lv++) {
+        const opt = document.createElement("option");
+        opt.value = String(lv);
+        opt.textContent = `+${lv}${lv <= safeRef ? tl(" (安全)", " (Safe)", " (安全)") : ""}`;
+        if (lv === batchTarget) opt.selected = true;
+        bSel.appendChild(opt);
+      }
+      bSel.onchange = () => { batchTarget = Number(bSel.value) || 4; };
+      const bGo = document.createElement("button");
+      bGo.type = "button";
+      bGo.className = "ro-sm-fbtn";
+      bGo.style.cssText = "background:rgba(79,140,255,0.22);border-color:#69a1ff;color:#eef3ff;font-weight:700;";
+      bGo.textContent = tl("⚡ 批量衝篩選結果", "⚡ Batch Refine Filtered", "⚡ 絞り込みを一括精錬");
+      bGo.onclick = () => {
+        const tgt = Number(bSel.value) || 4;
+        const unsafe = tgt > safeRef;
+        const targets = cachedItems.filter((entry) => {
+          const { it, meta } = entry;
+          if (!matchesFilter(entry) || !meta.refinable || (it.refine ?? 0) >= tgt) return false;
+          if (unsafe) {
+            if (meta.equipped || it.safe) return false;
+            if (Array.isArray(it.cards) && it.cards.some(Boolean)) return false;
+            if (Array.isArray(it.jewels) && it.jewels.some(Boolean)) return false;
+          }
+          return true;
+        });
+        if (!targets.length) {
+          lastMsgOk = false;
+          lastMsg = tl("沒有符合條件的可批量精煉裝備。", "No eligible gear found for batch refine.", "一括精錬できる対象装備がありません。");
+          renderAll();
+          return;
+        }
+        const warnTxt = unsafe
+          ? tl("\n⚠️ 目標超過安全上限，失敗將爆裝損毀！（已自動排除穿戴中／上鎖／插卡／插寶石裝備）", "\n⚠️ Above safe limit: items may break! (Equipped, locked, carded, and jeweled gear excluded)", "\n⚠️ 安全上限超過のため破損リスクあり！（装備中・ロック・カード/宝石装着品は除外済）")
+          : "";
+        const okConfirm = confirm(tl(
+          `確定將 ${targets.length} 件篩選裝備批量衝至 +${tgt} 嗎？${warnTxt}`,
+          `Batch refine ${targets.length} filtered items to +${tgt}?${warnTxt}`,
+          `絞り込んだ ${targets.length} 個の装備を +${tgt} まで一括精錬しますか？${warnTxt}`
+        ));
+        if (!okConfirm) return;
+        let okCnt = 0, brokenCnt = 0, noOreCnt = 0;
+        const noOreIds = new Set();
+        for (const { it, meta } of targets) {
+          let curRf = it.refine ?? 0;
+          if (meta.oreId && noOreIds.has(meta.oreId)) { noOreCnt++; continue; }
+          let broken = false, outOfOre = false;
+          while (curRf < tgt) {
+            const res = bridge.refine(it.uid);
+            if (res?.broken) { broken = true; break; }
+            if (!res?.ok) {
+              if (res?.reason === "no_ore" && meta.oreId) noOreIds.add(meta.oreId);
+              outOfOre = true;
+              break;
+            }
+            curRf = res.newRefine ?? (curRf + 1);
+          }
+          if (broken) brokenCnt++;
+          else if (curRf >= tgt) okCnt++;
+          else if (outOfOre) noOreCnt++;
+        }
+        dirtyCache = true;
+        lastMsgOk = okCnt > 0 && brokenCnt === 0;
+        lastMsg = tl(
+          `批量精煉至 +${tgt} 完成：達標 ${okCnt} 件 / 爆裝 ${brokenCnt} 件 / 缺礦略過 ${noOreCnt} 件`,
+          `Batch +${tgt} done: ${okCnt} reached / ${brokenCnt} broke / ${noOreCnt} out of ore`,
+          `一括 +${tgt} 完了：達成 ${okCnt} / 破損 ${brokenCnt} / 鉱石不足 ${noOreCnt}`
+        );
+        renderAll();
+      };
+      batchRow.appendChild(bLbl);
+      batchRow.appendChild(bSel);
+      batchRow.appendChild(bGo);
+      fEl.appendChild(batchRow);
     };
 
     const renderAll = () => {
@@ -1046,8 +1132,7 @@
       }
 
       const equippedItems = cachedItems.filter((x) => x.meta.equipped).sort((a, b) => b.meta.gs - a.meta.gs);
-      const filteredBag = cachedItems.filter(({ it, meta }) => {
-        if (meta.equipped) return false;
+      const matchesFilter = ({ it, meta }) => {
         const q = it.quality ?? 0;
         const t = meta.tier || 1;
         if (fQual === "leg1" && !(q === 4 && t === 1)) return false;
@@ -1064,7 +1149,8 @@
         if (fWearableOnly && !meta.wearable) return false;
         if (fRefinableOnly && !meta.refinable) return false;
         return true;
-      }).sort((a, b) => b.meta.gs - a.meta.gs);
+      };
+      const filteredBag = cachedItems.filter((entry) => !entry.meta.equipped && matchesFilter(entry)).sort((a, b) => b.meta.gs - a.meta.gs);
 
       const allVisible = [...equippedItems, ...filteredBag];
       if (!selectedUid || !allVisible.some((x) => x.it.uid === selectedUid)) {
@@ -1177,6 +1263,21 @@
         <div style="font-size:12px;color:#b8c6e6;">T${meta.tier} · ${jobsTxt}${!meta.wearable ? ` · <span style="color:#ff9a92;">${tl("目前角色不可穿", "Cannot wear", "装備不可")}</span>` : ""}</div>
         ${meta.skillAffix ? `<div style="font-size:12px;color:#9ed0ff;">[${JOB_NAMES[meta.skillJobGroup] || meta.skillJobGroup}] ${meta.skillAffix.label} +${Math.round((Number(meta.skillAffix.value) || 0) * 100)}%</div>` : ""}
         ${refineSection}
+        ${(() => {
+          if (!meta.refinable || isMax) return "";
+          const minT = Math.max(4, rf + 1);
+          if (minT > ctx.maxRefine) return "";
+          if (singleTarget < minT) singleTarget = minT;
+          if (singleTarget > ctx.maxRefine) singleTarget = ctx.maxRefine;
+          let opts = "";
+          for (let lv = minT; lv <= ctx.maxRefine; lv++) {
+            opts += `<option value="${lv}"${lv === singleTarget ? " selected" : ""}>+${lv}${lv <= ctx.safeRefine ? tl(" (安全)", " (Safe)", " (安全)") : ""}</option>`;
+          }
+          return `<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+            <select id="ro-sm-single-lv" style="background:#182136;color:#eef3ff;border:1px solid #35476e;border-radius:8px;padding:8px;font-size:12.5px;">${opts}</select>
+            <button type="button" class="ro-tb-btn primary" id="ro-sm-single-batch" style="flex:1;padding:9px 10px;font-size:12.5px;" ${oreStock <= 0 ? "disabled" : ""}>${tl("⚡ 連衝至目標", "⚡ Refine to Target", "⚡ 目標まで連続精錬")}</button>
+          </div>`;
+        })()}
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           ${meta.refinable ? `<button type="button" class="ro-sm-go" id="ro-sm-go" style="flex:1;" ${(isMax || oreStock <= 0) ? "disabled" : ""}>${isMax ? tl("已滿級", "Maxed", "最大") : tl(`🔨 精煉到 +${rf + 1}`, `🔨 Refine to +${rf + 1}`, `🔨 +${rf + 1}へ精錬`)}</button>` : ""}
           <button type="button" class="ro-tb-btn ${meta.equipped ? "warn" : "primary"}" id="ro-sm-equip" style="flex:1;padding:10px 12px;font-size:13px;" ${canEquipBtn ? "" : "disabled"}>${equipBtnLabel}</button>
@@ -1202,6 +1303,41 @@
         };
       }
 
+      const sLvSel = detEl.querySelector("#ro-sm-single-lv");
+      if (sLvSel) sLvSel.onchange = () => { singleTarget = Number(sLvSel.value) || 4; };
+      const sBatchBtn = detEl.querySelector("#ro-sm-single-batch");
+      if (sBatchBtn && sLvSel) {
+        sBatchBtn.onclick = () => {
+          const tgt = Number(sLvSel.value) || 4;
+          if (tgt > ctx.safeRefine) {
+            const okC = confirm(tl(
+              `目標 +${tgt} 已超過安全精煉 (+${ctx.safeRefine})，失敗將連同卡片／寶石一起損毀！確定要連衝嗎？`,
+              `Target +${tgt} exceeds safe limit (+${ctx.safeRefine}). Failure will destroy the item and its cards/jewels! Continue?`,
+              `目標 +${tgt} は安全上限 (+${ctx.safeRefine}) を超えています。失敗するとカード・宝石ごと消滅します。続行しますか？`
+            ));
+            if (!okC) return;
+          }
+          let curRf = rf, broken = false, stopReason = "";
+          while (curRf < tgt) {
+            const res = bridge.refine(it.uid);
+            if (res?.broken) { broken = true; stopReason = res.oldName || meta.name; break; }
+            if (!res?.ok) { stopReason = res?.reason || "stop"; break; }
+            curRf = res.newRefine ?? (curRf + 1);
+          }
+          dirtyCache = true;
+          if (broken) {
+            lastMsgOk = false;
+            lastMsg = tl(`💥 於衝 +${curRf + 1} 時爆裝損毀（${stopReason}）！`, `💥 Broke while refining to +${curRf + 1} (${stopReason})!`, `💥 +${curRf + 1} 精錬中に破損しました（${stopReason}）！`);
+          } else if (curRf >= tgt) {
+            lastMsgOk = true;
+            lastMsg = tl(`✅ 已連衝至 +${curRf}！`, `✅ Refined to +${curRf}!`, `✅ +${curRf} まで精錬完了！`);
+          } else {
+            lastMsgOk = false;
+            lastMsg = tl(`已衝至 +${curRf}，礦石不足或無法繼續。`, `Stopped at +${curRf} (out of ore).`, `+${curRf} で停止しました（鉱石不足）。`);
+          }
+          renderAll();
+        };
+      }
       const goBtn = detEl.querySelector("#ro-sm-go");
       if (goBtn) {
         goBtn.onclick = () => {
@@ -2117,7 +2253,7 @@
     modal.innerHTML = `
       <div id="ro-tb-panel">
         <div class="ro-tb-head">
-          <div class="ro-tb-title">⚙️ 單機外掛工具箱 v1.33</div>
+          <div class="ro-tb-title">⚙️ 單機外掛工具箱 v1.34</div>
           <button class="ro-tb-close" id="ro-tb-close" type="button">✕</button>
         </div>
 
@@ -2305,6 +2441,13 @@
     document.body.appendChild(modal);
 
     const TOOLBOX_CHANGELOG = [
+      {
+        ver: "v1.34",
+        date: "2026-12-16",
+        items: [
+          ["新增", "強化版衝裝視窗新增「單件連衝至 +4～+10」與「多件批量衝篩選結果」，超過 +4 會提示爆裝風險且批量模式自動排除穿戴中／上鎖／插卡裝。", "Added single-item continuous refine (+4 to +10) and batch refine for filtered items in Enhanced Smith (auto-protects equipped/locked/carded/jeweled gear above +4).", "強化精錬に単品の連続精錬（+4〜+10）と絞り込み結果の一括精錬を追加しました（+4超は破損確認あり、装備中・ロック・装着品は自動保護）。"],
+        ],
+      },
       {
         ver: "v1.33",
         date: "2026-12-16",

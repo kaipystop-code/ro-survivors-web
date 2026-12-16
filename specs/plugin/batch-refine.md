@@ -2,8 +2,8 @@
 id: PLG-005
 title: 強化版衝裝視窗支援單件連衝與多件批量精煉（+4 至 +10 自選）
 version: 1.0
-updated: 2026-12-16 06:02
-status: ready
+updated: 2026-12-16 14:35
+status: done
 depends_on: [PLG-003, PLG-004]
 related_features: [PLG-SMITH, BRIDGE-SMITH, INFRA-SW]
 ---

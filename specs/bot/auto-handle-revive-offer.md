@@ -2,8 +2,8 @@
 id: BOT-005
 title: 自動處理單人死亡「卡普拉復活詢問」畫面，並取消單次測試強制勾選「彈窗再自動選」
 version: 1.1
-updated: 2026-12-16 14:03
-status: ready
+updated: 2026-12-16 14:35
+status: done
 depends_on: []
 related_features: [BOT-LOOP, BOT-LOG]
 ---
