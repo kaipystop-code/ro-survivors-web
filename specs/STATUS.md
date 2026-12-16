@@ -20,4 +20,4 @@
 | `BOT-001` | `bot` | 排除與一般小怪共用的 MVP/Mini 卡片標記 | `1.0` | `2026-12-13 07:21` | `done` | `specs/bot/exclude-shared-mob-cards.md` |
 | `BOT-002` | `bot` | 跟進上游 1.7.0+：5 格技能上限、進階／覺醒技能清單與 T4 賣裝精確比對 | `1.0` | `2026-12-13 23:02` | `done` | `specs/bot/sync-1.7-skills-and-t4.md` |
 | `PLG-002` | `plugin` | 修復附魔核心尚未載入與 1.7.0+（T4）精煉／附魔／賣裝適配 | `1.0` | `2026-12-13 23:02` | `done` | `specs/plugin/enchanter-core-and-t4-parity.md` |
-| `BOT-003` | `bot` | 跟進上游 2.0.0：防止世界王蟻后與 2.0 劇情關卡誤觸發自動重開 | `1.0` | `2026-12-16 10:19` | `ready` | `specs/bot/skip-world-boss-and-2.0-story-replay.md` |
+| `BOT-003` | `bot` | 跟進上游 2.0.0：防止世界王／2.0 劇情誤重開，並補齊 4/5 格技能 UI 文案 | `1.1` | `2026-12-16 10:25` | `ready` | `specs/bot/skip-world-boss-and-2.0-story-replay.md` |
