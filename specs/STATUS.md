@@ -26,3 +26,4 @@
 | `BOT-004` | `bot` | 超二轉（進階二轉）完整適配：技能射程讀取、同系分支獨立腳本與超二轉職稱顯示 | `1.0` | `2026-12-16 11:46` | `done` | `specs/bot/advanced-job-parity.md` |
 | `BOT-005` | `bot` | 自動處理單人死亡「卡普拉復活詢問」畫面，並取消單次測試強制勾選「彈窗再自動選」 | `1.1` | `2026-12-16 14:03` | `ready` | `specs/bot/auto-handle-revive-offer.md` |
 | `PLG-005` | `plugin` | 強化版衝裝視窗支援單件連衝與多件批量精煉（+4 至 +10 自選） | `1.0` | `2026-12-16 06:02` | `ready` | `specs/plugin/batch-refine.md` |
+| `BOT-006` | `bot` | 自訂戰利品置頂與 OLED 暗屏揭露，並整合「1 場」上限取代單次測試鈕 | `1.0` | `2026-12-16 14:28` | `ready` | `specs/bot/custom-loot-pin-filter.md` |
