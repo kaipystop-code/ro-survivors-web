@@ -334,6 +334,14 @@
 
   const AUTOPLAY_CHANGELOG = [
     {
+      ver: "v2.9",
+      date: "2026-12-16",
+      items: [
+        ["修正", "單人進入世界王（蟻后巢穴）、古城救援或研究所劇情關卡結算後，不再誤觸發自動倒數與重開。", "Prevented World Boss (Ant Nest), Glast Heim rescue, and Biolab story stages from triggering auto-replay.", "ワールドボス（蟻地獄）およびグラストヘイム／生体工学研究所のストーリーステージ終了後に自動再出撃しないよう修正しました。"],
+        ["調整", "補齊技能腳本介面的提示文字，改為依職業 4/5 格技能欄滿格自動判定。", "Updated skill script UI hints to reflect automatic 4/5-slot capacity detection.", "スキル設定画面の表記を、職業に応じた4枠／5枠自動判定の説明に統一しました。"],
+      ],
+    },
+    {
       ver: "v2.8",
       date: "2026-12-13",
       items: [
@@ -1643,6 +1651,10 @@
       cancelCountdown(tl("劇情關卡不自動重開", "Skipped: Story stage", "ストーリーは自動再出撃対象外"));
       return;
     }
+    if (info.isWorldBoss || info.stageId === "ant_hell") {
+      cancelCountdown(tl("世界王／蟻后巢穴不自動重開", "Skipped: World Boss / Ant Nest", "ワールドボスは自動再出撃対象外"));
+      return;
+    }
 
     const cardsDropped = Number(info.cardCount) || 0;
     if (state.enabled) {
@@ -2115,6 +2127,7 @@
     if (lastStageInfo.isCoop) return tl("多人連線（不支援循環）", "Co-op (not supported)", "マルチプレイ（非対応）");
     if (lastStageInfo.isEndless) return tl("無盡之塔（不支援循環）", "Endless Tower (not supported)", "エンドレスタワー（非対応）");
     if (lastStageInfo.isStory) return tl("劇情關卡（不支援循環）", "Story stage (not supported)", "ストーリー（非対応）");
+    if (lastStageInfo.isWorldBoss || lastStageInfo.stageId === "ant_hell") return tl("世界王／蟻后巢穴（不支援循環）", "World Boss / Ant Nest (not supported)", "ワールドボス（非対応）");
     return bridge?.stageName ? bridge.stageName(lastStageInfo.stageId) : lastStageInfo.stageId;
   }
 
@@ -2126,7 +2139,9 @@
         lastStageInfo.stageId &&
         !lastStageInfo.isCoop &&
         !lastStageInfo.isEndless &&
-        !lastStageInfo.isStory
+        !lastStageInfo.isStory &&
+        !lastStageInfo.isWorldBoss &&
+        lastStageInfo.stageId !== "ant_hell"
     );
   }
 
@@ -2269,7 +2284,7 @@
       const banBar = document.createElement("div");
       banBar.style.cssText = "background:rgba(223,123,108,0.12);border:1px solid rgba(223,123,108,0.35);border-radius:7px;padding:5px 8px;margin-bottom:8px;font-size:11.5px;color:#ffd2cb;";
       const capStr = maxBan !== null ? `${maxBan}` : tl("未知", "?", "?");
-      banBar.innerHTML = `🚫 ${tl("Ban 名額分配", "Ban Budget", "追放枠")}：<b>${banCounts.total} / ${capStr}</b>（${tl("技能", "Skills", "スキル")} ${banCounts.skill} ＋ ${tl("寶箱", "Chest", "宝箱")} ${banCounts.chest}）· ${tl("放逐一律等 4 格滿才開始", "Banish starts at 4 slots full", "4枠満了後に追放開始")}`;
+      banBar.innerHTML = `🚫 ${tl("Ban 名額分配", "Ban Budget", "追放枠")}：<b>${banCounts.total} / ${capStr}</b>（${tl("技能", "Skills", "スキル")} ${banCounts.skill} ＋ ${tl("寶箱", "Chest", "宝箱")} ${banCounts.chest}）· ${tl("放逐等技能欄滿格才開始（自動依 4/5 格）", "Banish starts when skill slots are full (4/5)", "スキル枠満了後に追放開始（4/5枠自動）")}`;
       box.appendChild(banBar);
 
       // 1. Must-have aspects (ignore rarity)
@@ -2320,7 +2335,7 @@
       );
       addChk(
         script.autoBanishBasic,
-        tl("自動放逐普攻（滿 4 格後出現普攻時自動 Banish）", "Auto-banish basic attack (after 4 slots full)", "通常攻撃を自動追放（4枠満了後）"),
+        tl("自動放逐普攻（技能欄滿格後出現普攻時自動 Banish）", "Auto-banish basic attack (when skill slots are full)", "通常攻撃を自動追放（スキル枠満了後）"),
         (v, inp) => {
           if (v && !canAddBan()) {
             inp.checked = false;
@@ -2711,7 +2726,7 @@
     if (fabLabel) {
       fabLabel.textContent = state.fabIconOnly ? "🔁" : tl("🔁 自動重開", "🔁 Auto-Loop", "🔁 自動周回");
     }
-    setText("ro-ap-title", tl("🔁 自動掛機 v2.8（獨立模組）", "🔁 Auto-Loop v2.8", "🔁 自動周回 v2.8（独立）"));
+    setText("ro-ap-title", tl("🔁 自動掛機 v2.9（獨立模組）", "🔁 Auto-Loop v2.9", "🔁 自動周回 v2.9（独立）"));
     renderNewsBox();
     setText("ro-ap-sec-loop", tl("循環重開與停損規則", "Loop & Stop-Loss Rules", "自動再出撃・停止ルール"));
     setText("ro-ap-sec-move", tl("精簡撿物與月夜貓躲鐘", "Pickup & Moonlight Bell", "回収・月夜猫安全圏"));
@@ -3269,7 +3284,7 @@
     modalEl.innerHTML = `
       <div id="ro-ap-panel">
         <div class="ro-ap-head">
-          <div class="ro-ap-title" id="ro-ap-title">🔁 自動掛機 v2.8（獨立模組）</div>
+          <div class="ro-ap-title" id="ro-ap-title">🔁 自動掛機 v2.9（獨立模組）</div>
           <button type="button" class="ro-ap-close" id="ro-ap-close">✕</button>
         </div>
 

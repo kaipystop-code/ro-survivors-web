@@ -2,8 +2,8 @@
 id: PLG-003
 title: 跟進上游 2.0.0 工具箱適配：PVP／世界王倍速保護開關、衝裝神器 T3/T4 細分與 T3+ 寶石文案
 version: 1.0
-updated: 2026-12-16 02:28
-status: ready
+updated: 2026-12-16 10:33
+status: done
 depends_on: []
 related_features: [PLG-BATTLE, PLG-SMITH, PLG-ENCHANT, BRIDGE-TOOLBOX, INFRA-PATCH, INFRA-SW, BOT-003]
 ---

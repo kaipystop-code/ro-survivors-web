@@ -2,8 +2,8 @@
 id: BOT-003
 title: 跟進上游 2.0.0：防止世界王／2.0 劇情誤重開，並補齊 4/5 格技能 UI 文案
 version: 1.1
-updated: 2026-12-16 10:25
-status: ready
+updated: 2026-12-16 10:33
+status: done
 depends_on: []
 related_features: [BOT-LOOP, BOT-PICK, BRIDGE-AUTOPLAY, INFRA-PATCH]
 ---

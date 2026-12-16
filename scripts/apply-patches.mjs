@@ -150,7 +150,7 @@ function normalizeSwTemplate(src) {
     .replace(/const SHELL = 'ro-shell-[^']+';/, "const SHELL = 'ro-shell-__SHELL__';")
     .replace(/const ASSETS = 'ro-assets-[^']+';/, "const ASSETS = 'ro-assets-__ASSETS__';")
     .replace(/const RELEASE = (?:"[^"]*"|'[^']*');/, "const RELEASE = '__RELEASE__';")
-    .replace(/const PRECACHE = JSON\.parse\(atob\('[^']*'\)\);/, "const PRECACHE = JSON.parse(atob('__PRECACHE__'));");
+    .replace(/const (PRECACHE|FILES) = JSON\.parse\(atob\('[^']*'\)\);/, "const $1 = JSON.parse(atob('__PRECACHE__'));");
 }
 
 function updateServiceWorker() {

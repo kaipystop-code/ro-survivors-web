@@ -4,7 +4,8 @@
   const ACCOUNT_KEY = "ro-survivors.account.v1";
 
   const defaultState = {
-    speed: null, // null = original, or 1..5
+    speed: null, // null = original, or 1..10
+    guardOnlineSpeed: true,
     noSpeedPenalty: false,
     drop: null, // null = original, or 1..10
     bossDrop: null, // null = follow drop, or 1..10
@@ -103,6 +104,7 @@
       const p = JSON.parse(raw);
       return {
         speed: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].includes(p.speed) ? p.speed : null,
+        guardOnlineSpeed: p.guardOnlineSpeed !== undefined ? Boolean(p.guardOnlineSpeed) : true,
         noSpeedPenalty: Boolean(p.noSpeedPenalty),
         drop: Number.isFinite(p.drop) && p.drop >= 1 && p.drop <= 10 ? Math.round(p.drop) : null,
         bossDrop: Number.isFinite(p.bossDrop) && p.bossDrop >= 1 && p.bossDrop <= 10 ? Math.round(p.bossDrop) : null,
@@ -421,8 +423,15 @@
         } catch {}
       }
     },
-    getSpeed(origSpeed) {
+    getSpeed(origSpeed, game) {
       if (modalOpen) return 0;
+      if (
+        state.guardOnlineSpeed &&
+        game &&
+        (game.worldBoss || game.stageId === "ant_hell" || game.standaloneParty?.room?.mode === "pvp" || game.pvp)
+      ) {
+        return origSpeed;
+      }
       return state.speed !== null ? state.speed : origSpeed;
     },
     calcDrop(dt, orig, pace, diff, enemy) {
@@ -586,8 +595,10 @@
     tickStats(game) {
       if (game && typeof game.advance === "function" && !game._roTbAdvWrapped) {
         const origAdvance = game.advance.bind(game);
-        game.advance = (dt) => {
-          if (dt > 0.075 && state.speed !== null && state.speed > 5) {
+        game.advance = (dt, pace) => {
+          if (pace !== undefined) {
+            origAdvance(dt, pace);
+          } else if (dt > 0.075 && state.speed !== null && state.speed > 5) {
             const chunks = Math.min(4, Math.ceil(dt / 0.06));
             const part = dt / chunks;
             for (let i = 0; i < chunks; i++) origAdvance(part);
@@ -968,7 +979,8 @@
         ["leg2", tl("傳說T2", "Leg T2", "伝説T2")],
         ["leg3", tl("傳說T3", "Leg T3", "伝説T3")],
         ["leg4", tl("傳說T4", "Leg T4", "伝説T4")],
-        ["relic", tl("神器", "Relic", "神器")],
+        ["relic3", tl("神器T3", "Relic T3", "神器T3")],
+        ["relic4", tl("神器T4", "Relic T4", "神器T4")],
       ], fQual, (v) => { fQual = v; });
       mkRow(tl("技能", "Skill", "スキル"), [
         ["all", tl("全部", "All", "全て")],
@@ -1042,7 +1054,8 @@
         if (fQual === "leg2" && !(q === 4 && t === 2)) return false;
         if (fQual === "leg3" && !(q === 4 && t === 3)) return false;
         if (fQual === "leg4" && !(q === 4 && t === 4)) return false;
-        if (fQual === "relic" && q < 5) return false;
+        if (fQual === "relic3" && !(q >= 5 && t === 3)) return false;
+        if (fQual === "relic4" && !(q >= 5 && t >= 4)) return false;
         if (fSkill !== "all" && meta.skillJobGroup !== fSkill) return false;
         if (fStat !== "all" && meta.primaryStat !== fStat) return false;
         if (fSlot === "weapon" && meta.slotKind !== "weapon" && meta.slotCategory !== "weapon") return false;
@@ -2104,7 +2117,7 @@
     modal.innerHTML = `
       <div id="ro-tb-panel">
         <div class="ro-tb-head">
-          <div class="ro-tb-title">⚙️ 單機外掛工具箱 v1.32</div>
+          <div class="ro-tb-title">⚙️ 單機外掛工具箱 v1.33</div>
           <button class="ro-tb-close" id="ro-tb-close" type="button">✕</button>
         </div>
 
@@ -2118,7 +2131,13 @@
         <div class="ro-tb-sec" data-tab="battle">
           <h4><span>⚡ 戰鬥倍速（全地圖即時切換）</span><span id="ro-tb-speed-cur">原版</span></h4>
           <div class="ro-tb-grid" id="ro-tb-speed-grid"></div>
-          <div class="ro-tb-note">選擇「原版」即恢復遊戲預設；選擇 x1～x5 後，所有地圖（含 Tier 3／無盡之塔）於戰鬥中皆即時生效。</div>
+          <div class="ro-tb-row" style="margin-top:8px;">
+            <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+              <input type="checkbox" id="ro-tb-guard-online-spd" />
+              <span>PVP / 世界王模式自動鎖定原版速度（避免不同步或被拒絕回報）</span>
+            </label>
+          </div>
+          <div class="ro-tb-note">選擇「原版」即恢復遊戲預設；選擇 x1～x10 後，所有地圖（含 Tier 3／無盡之塔）於戰鬥中皆即時生效。</div>
         </div>
 
         <div class="ro-tb-sec" data-tab="battle">
@@ -2154,7 +2173,7 @@
           </div>
           <label class="ro-tb-chk">
             <input type="checkbox" id="ro-tb-t3-jewel" />
-            <span><b>T3 寶石掉落比照線上</b>（T3 Boss 一般 100% / Easy 33% 掉落綠色寶石）</span>
+            <span><b>T3+ 寶石掉落比照線上</b>（T3/T4 Boss 一般 100% / Easy 33% 掉落綠色寶石）</span>
           </label>
           <label class="ro-tb-chk">
             <input type="checkbox" id="ro-tb-louyang" />
@@ -2286,6 +2305,15 @@
     document.body.appendChild(modal);
 
     const TOOLBOX_CHANGELOG = [
+      {
+        ver: "v1.33",
+        date: "2026-12-16",
+        items: [
+          ["修正", "適配主程式 2.0.0 雙參數推進機制，修復工具箱戰鬥倍速（x2～x10）與開窗暫停無效的問題。", "Fixed toolbox battle speed (x2–x10) and pause not taking effect under the 2.0.0 engine.", "2.0.0の進行仕様に合わせて修正し、倍速（x2〜x10）とポーズが正しく効くようにしました。"],
+          ["新增", "戰鬥倍速新增「PVP / 世界王模式自動鎖定原版速度」保護開關（預設開啟），避免不同步或被伺服器拒絕回報。", "Added a PVP / World Boss vanilla-speed lock toggle (enabled by default) to prevent desync or server rejection.", "PVP・ワールドボス時は自動で通常速度に固定する保護設定（初期オン）を追加しました。"],
+          ["調整", "強化版衝裝視窗將「神器」細分為「神器T3」與「神器T4」，並更新 T3+ 寶石掉落說明文案。", "Split Relic filter into Relic T3 and Relic T4 in the Enhanced Smith window, and updated T3+ jewel drop wording.", "強化精錬の「神器」フィルターを「神器T3」「神器T4」に分割し、T3+宝石の表記を更新しました。"],
+        ],
+      },
       {
         ver: "v1.32",
         date: "2026-12-13",
@@ -2626,6 +2654,7 @@
     const posGrid = document.getElementById("ro-tb-pos-grid");
     const iconGrid = document.getElementById("ro-tb-icon-grid");
     const statGrid = document.getElementById("ro-tb-stat-grid");
+    const guardOnlineSpdEl = document.getElementById("ro-tb-guard-online-spd");
     const noPenaltyEl = document.getElementById("ro-tb-nopenalty");
     const skipRevealEl = document.getElementById("ro-tb-skip-reveal");
     const onlineCapEl = document.getElementById("ro-tb-online-cap");
@@ -2677,6 +2706,7 @@
       document.getElementById("ro-tb-online-cnt").textContent = `${onlineEnabledCount}/5`;
       document.getElementById("ro-tb-ms008-cnt").textContent = String(state.ms008Count);
 
+      if (guardOnlineSpdEl) guardOnlineSpdEl.checked = state.guardOnlineSpeed;
       noPenaltyEl.checked = state.noSpeedPenalty;
       skipRevealEl.checked = state.skipReveal;
       onlineCapEl.checked = state.onlineCap;
@@ -2875,6 +2905,7 @@
       dropGrid.appendChild(b);
     }
 
+    if (guardOnlineSpdEl) guardOnlineSpdEl.onchange = () => { state.guardOnlineSpeed = guardOnlineSpdEl.checked; saveState(); refreshUI(); };
     noPenaltyEl.onchange = () => { state.noSpeedPenalty = noPenaltyEl.checked; saveState(); refreshUI(); };
     skipRevealEl.onchange = () => { state.skipReveal = skipRevealEl.checked; saveState(); refreshUI(); };
     onlineCapEl.onchange = () => { state.onlineCap = onlineCapEl.checked; saveState(); refreshUI(); };
@@ -3328,6 +3359,7 @@
         const sp = inp?.parentElement?.querySelector("span");
         if (sp) sp.innerHTML = html;
       };
+      setLbl("ro-tb-guard-online-spd", tl("PVP / 世界王模式自動鎖定原版速度（避免不同步或被拒絕回報）", "Lock vanilla speed in PVP / World Boss (prevents desync & rejection)", "PVP・ワールドボス時は通常速度に固定（同期ズレ・拒否防止）"));
       setLbl("ro-tb-nopenalty", tl("開倍速不扣掉落率（取消 ÷2 / ÷3）", "No speed drop penalty (remove ÷2 / ÷3)", "倍速時のドロップ低下を無効化 (÷2 / ÷3解除)"));
       setLbl("ro-tb-skip-reveal", tl("<b>跳過掉落物確認視窗</b>（撿到裝備/卡片改為右上角文字提示，不暫停戰鬥）", "<b>Skip Drop Reveal Popup</b> (toast only, no pause)", "<b>ドロップ確認ポップアップを省略</b>（戦闘を止めず通知のみ）"));
       setLbl("ro-tb-online-cap", tl(
@@ -3335,7 +3367,7 @@
         "<b>Online Drop Caps</b> (per-card-type limit below; Boss gear capped at 2 per boss)",
         "<b>オンライン基準のドロップ上限</b>（下のカード種類別上限を適用、ボス装備は各2個まで）"
       ));
-      setLbl("ro-tb-t3-jewel", tl("<b>T3 寶石掉落比照線上</b>（T3 Boss 一般 100% / Easy 33% 掉落綠色寶石）", "<b>T3 Boss Jewel Drops</b> (Normal 100% / Easy 33%)", "<b>T3 ボス宝石ドロップ</b>（通常 100% / Easy 33%）"));
+      setLbl("ro-tb-t3-jewel", tl("<b>T3+ 寶石掉落比照線上</b>（T3/T4 Boss 一般 100% / Easy 33% 掉落綠色寶石）", "<b>T3+ Boss Jewel Drops</b> (Normal 100% / Easy 33%)", "<b>T3+ ボス宝石ドロップ</b>（通常 100% / Easy 33%）"));
       setLbl("ro-tb-louyang", tl("<b>洛陽地圖比照線上</b>（小怪掉裝備/卡片、白素貞後 12.5%/點香 50% 出墨蛇、本機開扭蛋與製香）", "<b>Louyang Online Mode</b> (mobs drop loot/cards, Dark Snake, local gacha/incense)", "<b>洛陽マップ再現</b>（雑魚ドロップ・黒蛇出現・ローカルガチャ/お香）"));
       setLbl("ro-tb-louyang-100", tl("↳ <b>墨蛇出場機率 100%</b>（白素貞倒下必出墨蛇，不勾選則依原版 12.5% / 點香 50%）", "↳ <b>100% Dark Snake Spawn</b> (guaranteed after White Lady)", "↳ <b>黒蛇出現率 100%</b>（白素貞撃破後に確定出現）"));
       setLbl("ro-tb-ms008", tl(
