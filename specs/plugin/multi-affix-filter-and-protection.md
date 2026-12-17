@@ -2,8 +2,8 @@
 id: PLG-007
 title: 多詞條複合複選過濾（主素質／副詞條／指定技能）與防衝爆／防誤賣雙重保護
 version: 1.0
-updated: 2026-12-17 12:51
-status: ready
+updated: 2026-12-17 20:57
+status: done
 depends_on: [PLG-006]
 related_features: [PLG-SMITH, PLG-SELL, INFRA-SW]
 ---

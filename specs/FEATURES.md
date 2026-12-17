@@ -3,7 +3,7 @@
 > 本表盤點專案目前已完成的功能、對應程式碼路徑與主要介面／函式。  
 > 任何新增或變更功能於實作完成後，必須同步回填更新此檔。
 
-最後盤點日期：2026-12-17（已同步上游 `2.0.0`；工具箱 `v1.36`／掛機 `v2.13`）
+最後盤點日期：2026-12-17（已同步上游 `2.0.0`；工具箱 `v1.37`／掛機 `v2.13`）
 
 ## 一、自動掛機模組（`autoplay.js` / `specs/bot/`）
 
@@ -20,13 +20,13 @@
 
 | 功能 ID | 功能名稱 | 對應程式碼路徑 | 主要介面/函式 | 目前版本 | 備註 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `PLG-UI` | 4 分頁精簡面板、按鈕外觀、iOS 遮罩與 HUD 小視窗 | `ro-survivors-frontend-2026-12-02/toolbox.js` | `mountUI`, `openModal`, `applyLang`, `applyTbTab`, `tickStats` | `v1.36` | 分頁：戰鬥 / 顯示 / 整理 / 存檔；`openModal` 加 `try/catch` 防卡死；注入 `body::before` 純黑安全區遮罩抗 iOS 霧化 |
-| `PLG-BATTLE` | 戰鬥倍速、PVP/世界王倍速保護、掉落率與線上機制還原 | `ro-survivors-frontend-2026-12-02/toolbox.js` | `getSpeed`, `tickStats`, `calcDrop`, `computeEffectiveDrop`, `safeMult`, `formatMult`, `isLouyangOnline` | `v1.36` | 適配 2.0.0 雙參數 `advance(dt, pace)` 修復倍速與暫停；新增 `guardOnlineSpeed`（預設鎖定 PVP/世界王原版速度）；`T3+` 寶石文案；含一般/Boss 掉率與單機補正 |
-| `PLG-SELL` | 一鍵賣裝（10 品質/階級＋9 大部位＋關鍵字）與清除「新」標籤 | `ro-survivors-frontend-2026-12-02/toolbox.js` | `#ro-tb-sell-btn`（呼叫 `window.__roShopBridge`）, `#ro-tb-clear-new` | `v1.36` | 支援 9 大部位複選（含頭上/中/下）、`☑ 僅賣未精煉 (+0)` 預設保護、關鍵字排除/只賣；強制跳過穿戴中/上鎖/初始/賣價<=0/插卡/寶石 |
-| `PLG-SMITH` | 強化版衝裝（逐次動畫連衝／批量）＋9 部位整理＋自動上鎖視窗 | `ro-survivors-frontend-2026-12-02/toolbox.js` | `openSmithModal`, `runRefineBatchAnim`, `shouldReplaceSmith`, `openSmith`（呼叫 `window.__roSmithBridge`） | `v1.36` | 9 大部位複選、關鍵字搜尋、副詞條快篩、GS/技能%排序、單件上鎖與「各組最強自動上鎖 🔒」；單件／批量精煉具 220ms 逐次動畫、閃光、即時戰報與跳過／中斷控制 |
-| `PLG-ENCHANT` | 附魔重鑄師 NPC 視窗 | `ro-survivors-frontend-2026-12-02/toolbox.js` | `openEnchanterModal`, `openEnchanter`（呼叫 `window.__roEnchanterCore`） | `v1.36` | 基礎費率 150/400/800/1200（數值）、250/600/1200/1800（技能），獨立 +50% 遞增各上限 10 次，超過現有點數 10% 跳確認警告 |
-| `PLG-SAVE` | 本機存檔匯出匯入與 GitHub Gist 雲端同步 | `ro-survivors-frontend-2026-12-02/toolbox.js` | `pushToCloud`, `pullFromCloud`, `snapshotGameSaves` | `v1.36` | 已有 `gistId` 時直接 `PATCH`、排除 `CLOUD_KEY` 與 `autoplay` 設定、60 秒冷卻與 403/429 自動暫停 15 分鐘 |
-| `PLG-CHANGELOG` | 三語系版本更新公告欄 | `ro-survivors-frontend-2026-12-02/toolbox.js` | `TOOLBOX_CHANGELOG` | `v1.36` | 位於「💾 存檔」分頁，白話繁中/EN/JA |
+| `PLG-UI` | 4 分頁精簡面板、按鈕外觀、iOS 遮罩與 HUD 小視窗 | `ro-survivors-frontend-2026-12-02/toolbox.js` | `mountUI`, `openModal`, `applyLang`, `applyTbTab`, `tickStats` | `v1.37` | 分頁：戰鬥 / 顯示 / 整理 / 存檔；`openModal` 加 `try/catch` 防卡死；注入 `body::before` 純黑安全區遮罩抗 iOS 霧化 |
+| `PLG-BATTLE` | 戰鬥倍速、PVP/世界王倍速保護、掉落率與線上機制還原 | `ro-survivors-frontend-2026-12-02/toolbox.js` | `getSpeed`, `tickStats`, `calcDrop`, `computeEffectiveDrop`, `safeMult`, `formatMult`, `isLouyangOnline` | `v1.37` | 適配 2.0.0 雙參數 `advance(dt, pace)` 修復倍速與暫停；新增 `guardOnlineSpeed`（預設鎖定 PVP/世界王原版速度）；`T3+` 寶石文案；含一般/Boss 掉率與單機補正 |
+| `PLG-SELL` | 一鍵賣裝（10 品質/階級＋9 大部位＋關鍵字＋詞條白名單保護）與清除「新」標籤 | `ro-survivors-frontend-2026-12-02/toolbox.js` | `#ro-tb-sell-btn`（呼叫 `window.__roShopBridge`）, `#ro-tb-clear-new`, `.ro-tb-keep-stat`, `#ro-tb-sell-keep-kw` | `v1.37` | 支援 9 大部位複選（含頭上/中/下）、`☑ 僅賣未精煉 (+0)` 預設保護、關鍵字排除/只賣、`🛡️ 保留詞條` 12 項白名單複選與自訂關鍵字保護（`PLG-007`）；強制跳過穿戴中/上鎖/初始/賣價<=0/插卡/寶石 |
+| `PLG-SMITH` | 強化版衝裝（逐次動畫連衝／批量）＋9 部位整理＋多詞條複合複選＋防衝爆保護 | `ro-survivors-frontend-2026-12-02/toolbox.js` | `openSmithModal`, `runRefineBatchAnim`, `shouldReplaceSmith`, `openSmith`（呼叫 `window.__roSmithBridge`） | `v1.37` | 9 大部位複選、主素質/副詞條/動態指定技能多詞條複選（`AND/OR` 切換，`PLG-007`）、關鍵字搜尋、GS/技能%排序、篩選全上鎖/全解鎖、`☑ 禁止已上鎖衝 > +4` 保護（`PLG-007`）與「各組最強自動上鎖 🔒」；單件／批量精煉具 220ms 逐次動畫、閃光、即時戰報與跳過／中斷控制 |
+| `PLG-ENCHANT` | 附魔重鑄師 NPC 視窗 | `ro-survivors-frontend-2026-12-02/toolbox.js` | `openEnchanterModal`, `openEnchanter`（呼叫 `window.__roEnchanterCore`） | `v1.37` | 基礎費率 150/400/800/1200（數值）、250/600/1200/1800（技能），獨立 +50% 遞增各上限 10 次，超過現有點數 10% 跳確認警告 |
+| `PLG-SAVE` | 本機存檔匯出匯入與 GitHub Gist 雲端同步 | `ro-survivors-frontend-2026-12-02/toolbox.js` | `pushToCloud`, `pullFromCloud`, `snapshotGameSaves` | `v1.37` | 已有 `gistId` 時直接 `PATCH`、排除 `CLOUD_KEY` 與 `autoplay` 設定、60 秒冷卻與 403/429 自動暫停 15 分鐘 |
+| `PLG-CHANGELOG` | 三語系版本更新公告欄 | `ro-survivors-frontend-2026-12-02/toolbox.js` | `TOOLBOX_CHANGELOG` | `v1.37` | 位於「💾 存檔」分頁，白話繁中/EN/JA |
 
 ## 三、主程式橋接層（`main-B5fPZH1M.js` / `soul_linker-JI7_ZzFw.js` / 由 `scripts/patches.json` 管理）
 

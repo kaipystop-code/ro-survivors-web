@@ -945,13 +945,15 @@
 
     let fQual = "all";
     let fSkill = "all";
-    let fStat = "all";
     const fSlots = new Set();
-    const fSubStats = new Set();
+    const fAffixes = new Set();
+    const fSkillTags = new Set();
+    let fAffixLogic = "AND"; // AND | OR
     let fQuery = "";
     let fSort = "gs"; // gs | skill
     let fWearableOnly = false;
     let fRefinableOnly = false;
+    let fLockGuard = true;
     let selectedUid = null;
     let lastMsg = "";
     let lastMsgOk = true;
@@ -973,15 +975,24 @@
       ["shoes", tl("鞋子", "Shoes", "靴")],
       ["acc", tl("飾品", "Acc", "アクセ")],
     ];
+    const PRIM_STATS = [
+      ["str", tl("力量", "STR", "STR")],
+      ["agi", tl("敏捷", "AGI", "AGI")],
+      ["vit", tl("體力", "VIT", "VIT")],
+      ["int", tl("智力", "INT", "INT")],
+      ["dex", tl("靈巧", "DEX", "DEX")],
+      ["luk", tl("幸運", "LUK", "LUK")],
+    ];
     const SUB_STATS = [
-      ["cd", tl("冷卻", "CD", "CT")],
       ["crit", tl("暴擊", "Crit", "Crit")],
+      ["cd", tl("冷卻", "CD", "CT")],
       ["area", tl("範圍", "Area", "範囲")],
       ["pierce", tl("穿透", "Pierce", "貫通")],
       ["discovery", tl("掉寶", "Drop", "発見")],
       ["spd", tl("移速", "Spd", "速度")],
-      ["armor", tl("減傷", "Armor", "防御")],
+      ["armor", tl("護甲", "Armor", "防御")],
       ["hp", "HP"],
+      ["flee", tl("閃避", "Flee", "回避")],
     ];
 
     const searchInp = modal.querySelector("#ro-sm-search");
@@ -1020,16 +1031,18 @@
       if (fQual === "relic3" && !(q >= 5 && t === 3)) return false;
       if (fQual === "relic4" && !(q >= 5 && t >= 4)) return false;
       if (fSkill !== "all" && meta.skillJobGroup !== fSkill) return false;
-      if (fStat !== "all" && meta.primaryStat !== fStat) return false;
       if (fSlots.size > 0) {
         const sl = meta.slotCategory || meta.slotKind || "";
         if (!fSlots.has(sl)) return false;
       }
-      if (fSubStats.size > 0) {
-        const statsArr = Array.isArray(meta.affixStats) ? meta.affixStats : (it.affixes || []).map((a) => a?.stat).filter(Boolean);
-        for (const stKey of fSubStats) {
-          if (!statsArr.includes(stKey)) return false;
-        }
+      if (fAffixes.size > 0 || fSkillTags.size > 0) {
+        const statsSet = new Set(Array.isArray(meta.affixStats) ? meta.affixStats : (it.affixes || []).map((a) => a?.stat).filter(Boolean));
+        const skKey = meta.skillAffix ? (meta.skillAffix.stat === "basic" ? "basic" : (meta.skillAffix.skillId ? `sk:${meta.skillAffix.skillId}` : "")) : "";
+        const checks = [
+          ...[...fAffixes].map((k) => statsSet.has(k)),
+          ...[...fSkillTags].map((k) => skKey === k),
+        ];
+        if (fAffixLogic === "AND" ? !checks.every(Boolean) : !checks.some(Boolean)) return false;
       }
       if (fQuery) {
         const hay = [
@@ -1083,10 +1096,6 @@
         ["merchant", JOB_NAMES.merchant],
         ["basic", JOB_NAMES.basic],
       ], fSkill, (v) => { fSkill = v; });
-      mkRow(tl("數值", "Stat", "ステ"), [
-        ["all", tl("全部", "All", "全て")],
-        ["str", "S"], ["agi", "A"], ["vit", "V"], ["int", "I"], ["dex", "D"], ["luk", "L"],
-      ], fStat, (v) => { fStat = v; });
       const mkMultiRow = (lbl, items, setRef, onAll) => {
         const row = document.createElement("div");
         row.className = "ro-sm-frow";
@@ -1114,7 +1123,44 @@
         fEl.appendChild(row);
       };
       mkMultiRow(tl("部位", "Slot", "部位"), SMITH_SLOTS, fSlots);
-      mkMultiRow(tl("副詞", "Sub", "特性"), SUB_STATS, fSubStats);
+      mkMultiRow(tl("主屬", "Main", "主ステ"), PRIM_STATS, fAffixes);
+      mkMultiRow(tl("副詞", "Sub", "特性"), SUB_STATS, fAffixes);
+      const skMap = new Map();
+      for (const { it, meta } of (cachedItems || [])) {
+        if ((it.quality ?? 0) < 4 || !meta.skillAffix) continue;
+        if (fSkill !== "all" && meta.skillJobGroup !== fSkill) continue;
+        const skKey = meta.skillAffix.stat === "basic" ? "basic" : (meta.skillAffix.skillId ? `sk:${meta.skillAffix.skillId}` : "");
+        if (skKey && !skMap.has(skKey)) skMap.set(skKey, meta.skillAffix.label || skKey);
+      }
+      if (skMap.size > 0) {
+        const skOpts = [...skMap.entries()].sort((a, b) => a[1].localeCompare(b[1]));
+        mkMultiRow(tl("技詞", "SkTag", "技枠"), skOpts, fSkillTags);
+      }
+      const logicRow = document.createElement("div");
+      logicRow.style.cssText = "display:flex;align-items:center;gap:6px;flex-wrap:wrap;";
+      const logicLbl = document.createElement("span");
+      logicLbl.style.cssText = "font-size:11px;color:#9eb5e8;";
+      logicLbl.textContent = tl("詞條邏輯：", "Affix Logic:", "条件:");
+      const andBtn = document.createElement("button");
+      andBtn.type = "button";
+      andBtn.className = `ro-sm-fbtn${fAffixLogic === "AND" ? " active" : ""}`;
+      andBtn.textContent = tl("符合全部 AND", "Match All (AND)", "すべて一致 AND");
+      andBtn.onclick = () => { pageLimit = 40; fAffixLogic = "AND"; renderAll(); };
+      const orBtn = document.createElement("button");
+      orBtn.type = "button";
+      orBtn.className = `ro-sm-fbtn${fAffixLogic === "OR" ? " active" : ""}`;
+      orBtn.textContent = tl("符合任一 OR", "Match Any (OR)", "いずれか OR");
+      orBtn.onclick = () => { pageLimit = 40; fAffixLogic = "OR"; renderAll(); };
+      const clrBtn = document.createElement("button");
+      clrBtn.type = "button";
+      clrBtn.className = "ro-sm-fbtn";
+      clrBtn.textContent = tl("清空詞條", "Clear Affixes", "条件クリア");
+      clrBtn.onclick = () => { pageLimit = 40; fAffixes.clear(); fSkillTags.clear(); renderAll(); };
+      logicRow.appendChild(logicLbl);
+      logicRow.appendChild(andBtn);
+      logicRow.appendChild(orBtn);
+      logicRow.appendChild(clrBtn);
+      fEl.appendChild(logicRow);
 
       const wChkRow = document.createElement("label");
       wChkRow.style.cssText = "display:flex;align-items:center;gap:5px;font-size:11.5px;color:#ffe39b;cursor:pointer;margin-top:2px;";
@@ -1135,6 +1181,15 @@
       rSp.textContent = tl("只看可精煉", "Refinable only", "精錬可能のみ");
       wChkRow.appendChild(rChk);
       wChkRow.appendChild(rSp);
+      const gChk = document.createElement("input");
+      gChk.type = "checkbox";
+      gChk.style.marginLeft = "10px";
+      gChk.checked = fLockGuard;
+      gChk.onchange = () => { fLockGuard = gChk.checked; renderAll(); };
+      const gSp = document.createElement("span");
+      gSp.textContent = tl("禁止已上鎖衝 > +4", "Block locked > +4", "ロック済+4超禁止");
+      wChkRow.appendChild(gChk);
+      wChkRow.appendChild(gSp);
       fEl.appendChild(wChkRow);
       const maxRef = Math.max(4, Number(cachedCtx?.maxRefine) || 10);
       const safeRef = Number(cachedCtx?.safeRefine) || 4;
@@ -1228,7 +1283,41 @@
       batchRow.appendChild(bLbl);
       batchRow.appendChild(bSel);
       batchRow.appendChild(bGo);
+      const mkBulkLockBtn = (toSafe, labelTxt) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "ro-sm-fbtn";
+        btn.textContent = labelTxt;
+        btn.onclick = () => {
+          if (animRunning || typeof bridge.toggleSafe !== "function") return;
+          const targets = cachedItems.filter((entry) => matchesFilter(entry) && Boolean(entry.it.safe) !== toSafe);
+          if (!targets.length) {
+            lastMsgOk = true;
+            lastMsg = tl("目前篩選裝備已無需變更鎖定狀態。", "No filtered items need lock change.", "変更対象の装備がありません。");
+            renderAll();
+            return;
+          }
+          const msg = toSafe
+            ? tl(`確定將目前篩選命中的 ${targets.length} 件裝備全部上鎖 🔒 嗎？`, `Lock all ${targets.length} filtered items?`, `絞り込んだ ${targets.length} 個の装備をすべてロックしますか？`)
+            : tl(`確定將目前篩選命中的 ${targets.length} 件裝備全部解鎖 🔓 嗎？`, `Unlock all ${targets.length} filtered items?`, `絞り込んだ ${targets.length} 個の装備をすべて解除しますか？`);
+          if (!confirm(msg)) return;
+          let changed = 0;
+          for (const { it } of targets) {
+            const r = bridge.toggleSafe(it.uid);
+            if (r?.ok) changed++;
+          }
+          dirtyCache = true;
+          lastMsgOk = true;
+          lastMsg = toSafe
+            ? tl(`🔒 已全部上鎖 ${changed} 件篩選裝備！`, `🔒 Locked ${changed} items!`, `🔒 ${changed} 個をロックしました！`)
+            : tl(`🔓 已全部解鎖 ${changed} 件篩選裝備！`, `🔓 Unlocked ${changed} items!`, `🔓 ${changed} 個を解除しました！`);
+          renderAll();
+        };
+        return btn;
+      };
       batchRow.appendChild(lockBestBtn);
+      batchRow.appendChild(mkBulkLockBtn(true, tl("🔒 篩選全上鎖", "🔒 Lock Filtered", "🔒 全てロック")));
+      batchRow.appendChild(mkBulkLockBtn(false, tl("🔓 篩選全解鎖", "🔓 Unlock Filtered", "🔓 全て解除")));
       fEl.appendChild(batchRow);
     };
 
@@ -1439,6 +1528,7 @@
       const { it, meta } = sel;
       const rf = it.refine ?? 0;
       const isMax = rf >= ctx.maxRefine;
+      const lockBlocked = fLockGuard && Boolean(it.safe) && rf >= ctx.safeRefine;
       const oreStock = Number(acc?.materials?.[meta.oreId] || 0);
       const jobsTxt = (!meta.allowedJobs || !meta.allowedJobs.length)
         ? tl("全職共用", "All Jobs", "全職共用")
@@ -1476,6 +1566,7 @@
         ${refineSection}
         ${(() => {
           if (!meta.refinable || isMax) return "";
+          if (lockBlocked) return `<div style="font-size:12px;color:#ffd97d;background:rgba(255,198,107,0.14);border:1px solid rgba(255,198,107,0.4);border-radius:7px;padding:6px 8px;">🔒 ${tl("此裝備已上鎖保護（禁止衝 > +4）。", "Locked protection active (cannot refine > +4).", "ロック保護中（+4超の精錬はブロックされています）。")}</div>`;
           const minT = Math.max(4, rf + 1);
           if (minT > ctx.maxRefine) return "";
           if (singleTarget < minT) singleTarget = minT;
@@ -1490,7 +1581,7 @@
           </div>`;
         })()}
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          ${meta.refinable ? `<button type="button" class="ro-sm-go" id="ro-sm-go" style="flex:1;" ${(isMax || oreStock <= 0) ? "disabled" : ""}>${isMax ? tl("已滿級", "Maxed", "最大") : tl(`🔨 精煉到 +${rf + 1}`, `🔨 Refine to +${rf + 1}`, `🔨 +${rf + 1}へ精錬`)}</button>` : ""}
+          ${meta.refinable ? `<button type="button" class="ro-sm-go" id="ro-sm-go" style="flex:1;" ${(isMax || oreStock <= 0 || lockBlocked) ? "disabled" : ""}>${isMax ? tl("已滿級", "Maxed", "最大") : lockBlocked ? tl("🔒 已上鎖保護", "🔒 Locked", "🔒 保護中") : tl(`🔨 精煉到 +${rf + 1}`, `🔨 Refine to +${rf + 1}`, `🔨 +${rf + 1}へ精錬`)}</button>` : ""}
           <button type="button" class="ro-tb-btn ${meta.equipped ? "warn" : "primary"}" id="ro-sm-equip" style="flex:1;padding:10px 12px;font-size:13px;" ${canEquipBtn ? "" : "disabled"}>${equipBtnLabel}</button>
           ${typeof bridge.toggleSafe === "function" ? `<button type="button" class="ro-tb-btn ${it.safe ? "warn" : ""}" id="ro-sm-safe" style="padding:10px 12px;font-size:13px;">${it.safe ? tl("🔓 解鎖", "🔓 Unlock", "🔓 解除") : tl("🔒 上鎖", "🔒 Lock", "🔒 ロック")}</button>` : ""}
         </div>
@@ -1549,6 +1640,8 @@
       const goBtn = detEl.querySelector("#ro-sm-go");
       if (goBtn) {
         goBtn.onclick = () => {
+          if (lockBlocked) return;
+          if (it.safe && rf >= ctx.safeRefine && !confirm(tl(`⚠️ 此裝備已上鎖保護！確定要冒爆裝風險精煉至 +${rf + 1} 嗎？`, `⚠️ This item is LOCKED! Refine to +${rf + 1} at risk of breaking?`, `⚠️ ロック中の装備です！破損リスクを承知で +${rf + 1} に精錬しますか？`))) return;
           const res = bridge.refine(it.uid);
           dirtyCache = true;
           if (res?.ok) {
@@ -2461,7 +2554,7 @@
     modal.innerHTML = `
       <div id="ro-tb-panel">
         <div class="ro-tb-head">
-          <div class="ro-tb-title">⚙️ 單機外掛工具箱 v1.36</div>
+          <div class="ro-tb-title">⚙️ 單機外掛工具箱 v1.37</div>
           <button class="ro-tb-close" id="ro-tb-close" type="button">✕</button>
         </div>
 
@@ -2604,7 +2697,23 @@
             <select id="ro-tb-sell-kw-mode" style="background:#182136;color:#eef3ff;border:1px solid #35476e;border-radius:6px;padding:4px 6px;font-size:11.5px;"><option value="exclude">排除關鍵字</option><option value="only">只賣關鍵字</option></select>
             <input type="text" id="ro-tb-sell-kw" placeholder="選填：名稱 / 詞條關鍵字" style="flex:1;background:#182136;color:#eef3ff;border:1px solid #35476e;border-radius:6px;padding:4px 8px;font-size:11.5px;" />
           </div>
-          <div class="ro-tb-note" id="ro-tb-sell-note" style="margin:0 0 8px 0;">🛡️ 自動保護：穿戴中／上鎖／初始／有插卡片／有插寶石一律不賣</div>
+          <div style="font-size:12px;font-weight:700;color:#7ee2a8;margin:4px 0;">🛡️ 保留詞條（包含任一就不賣，可複選）：</div>
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:4px 8px;margin-bottom:6px;font-size:11.5px;" id="ro-tb-sell-keep-grid">
+            <label style="display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" class="ro-tb-keep-stat" value="crit" /><span>暴擊</span></label>
+            <label style="display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" class="ro-tb-keep-stat" value="cd" /><span>冷卻</span></label>
+            <label style="display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" class="ro-tb-keep-stat" value="area" /><span>範圍</span></label>
+            <label style="display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" class="ro-tb-keep-stat" value="pierce" /><span>穿透</span></label>
+            <label style="display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" class="ro-tb-keep-stat" value="discovery" /><span>掉寶</span></label>
+            <label style="display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" class="ro-tb-keep-stat" value="spd" /><span>移速</span></label>
+            <label style="display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" class="ro-tb-keep-stat" value="str" /><span>力量</span></label>
+            <label style="display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" class="ro-tb-keep-stat" value="agi" /><span>敏捷</span></label>
+            <label style="display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" class="ro-tb-keep-stat" value="int" /><span>智力</span></label>
+            <label style="display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" class="ro-tb-keep-stat" value="dex" /><span>靈巧</span></label>
+            <label style="display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" class="ro-tb-keep-stat" value="vit" /><span>體力</span></label>
+            <label style="display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" class="ro-tb-keep-stat" value="luk" /><span>幸運</span></label>
+          </div>
+          <input type="text" id="ro-tb-sell-keep-kw" placeholder="🛡️ 選填：保留技能／詞條關鍵字（如：火箭術）" style="width:100%;box-sizing:border-box;margin-bottom:8px;background:#182136;color:#eef3ff;border:1px solid #35476e;border-radius:6px;padding:4px 8px;font-size:11.5px;" />
+          <div class="ro-tb-note" id="ro-tb-sell-note" style="margin:0 0 8px 0;">🛡️ 自動保護：穿戴中／上鎖／初始／有插卡片／有插寶石／保留詞條一律不賣</div>
           <button type="button" class="ro-tb-btn warn" id="ro-tb-sell-btn" style="width:100%;">💰 計算並一鍵賣裝</button>
           <div class="ro-tb-msg" id="ro-tb-sell-msg"></div>
         </div>
@@ -2669,6 +2778,14 @@
     document.body.appendChild(modal);
 
     const TOOLBOX_CHANGELOG = [
+      {
+        ver: "v1.37",
+        date: "2026-12-17",
+        items: [
+          ["新增", "衝裝視窗升級「多詞條複合複選（主素質／副詞條／指定技能）」與 AND／OR 邏輯切換，並新增一鍵「篩選全上鎖／全解鎖」及「禁止已上鎖裝備衝 > +4」防衝爆保護。", "Upgraded Enhanced Smith with multi-affix AND/OR filtering (main stats, sub-stats, specific skills), bulk Lock/Unlock Filtered, and locked-item >+4 protection.", "強化精錬に複数特性のAND/OR複合絞り込み（主ステ・特性・スキル枠）、一括ロック／解除、ロック済み装備の+4超精錬ブロックを追加しました。"],
+          ["新增", "一鍵賣裝新增「🛡️ 保留詞條（包含任一就不賣）」白名單複選與保留關鍵字保護，避免誤賣極品詞條裝備。", "Added an affix/keyword whitelist protection to Batch Sell so gear matching any protected stat or skill is never sold.", "一括売却に「保護特性・キーワード」ホワイトリストを追加し、指定特性を含む装備が誤売却されないようにしました。"],
+        ],
+      },
       {
         ver: "v1.36",
         date: "2026-12-17",
@@ -3956,9 +4073,17 @@
       const onlyUnrefined = Boolean(document.getElementById("ro-tb-sell-unrefined")?.checked);
       const sellKw = (document.getElementById("ro-tb-sell-kw")?.value || "").trim().toLowerCase();
       const sellKwMode = document.getElementById("ro-tb-sell-kw-mode")?.value || "exclude";
+      const keepStats = new Set([...document.querySelectorAll(".ro-tb-keep-stat")].filter((b) => b.checked).map((b) => b.value));
+      const keepKw = (document.getElementById("ro-tb-sell-keep-kw")?.value || "").trim().toLowerCase();
       const smithRef = window.__roSmithBridge;
       for (const it of inv) {
         if (!it || !matchesPick(it)) continue;
+        if (keepStats.size > 0 && Array.isArray(it.affixes) && it.affixes.some((a) => a && keepStats.has(a.stat))) continue;
+        if (keepKw) {
+          let khay = String(it.itemId || "") + " " + (it.affixes || []).map((a) => `${a?.stat || ""} ${a?.skill || ""}`).join(" ");
+          try { const mt = smithRef?.getMeta?.(it); if (mt) khay += " " + (mt.name || "") + " " + (mt.skillAffix?.label || ""); } catch {}
+          if (khay.toLowerCase().includes(keepKw)) continue;
+        }
         if (onlyUnrefined && (it.refine ?? 0) > 0) continue;
         const sl = typeof shop.getSlot === "function" ? shop.getSlot(it) : "";
         if (sl && allowedSlots.size < 9 && !allowedSlots.has(sl)) continue;
