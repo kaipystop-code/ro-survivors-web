@@ -29,3 +29,4 @@
 | `BOT-006` | `bot` | 自訂戰利品置頂與 OLED 暗屏揭露，並整合「1 場」上限取代單次測試鈕 | `1.0` | `2026-12-16 14:35` | `done` | `specs/bot/custom-loot-pin-filter.md` |
 | `BOT-007` | `bot` | OLED 省電暗幕開啟時自動靜音遊戲，解鎖後自動恢復 | `1.0` | `2026-12-16 14:58` | `done` | `specs/bot/saver-auto-mute.md` |
 | `PLG-006` | `plugin` | 9 大部位複選（含頭上/中/下）、千件飾品整理去重工具與批量精煉動畫 | `1.0` | `2026-12-17 12:20` | `ready` | `specs/plugin/smith-sell-filters-and-refine-anim.md` |
+| `BOT-008` | `bot` | 浮動快捷按鈕組：獨立啟動／停止掛機鈕、暗幕鈕與垂直／橫向排列可選 | `1.0` | `2026-12-17 20:22` | `ready` | `specs/bot/fab-quick-buttons.md` |
