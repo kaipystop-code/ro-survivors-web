@@ -2,8 +2,8 @@
 id: PLG-006
 title: 9 大部位複選（含頭上/中/下）、千件飾品整理去重工具與批量精煉動畫
 version: 1.0
-updated: 2026-12-17 12:20
-status: ready
+updated: 2026-12-17 20:33
+status: done
 depends_on: [PLG-005]
 related_features: [PLG-SMITH, PLG-SELL, BRIDGE-SHOP, BRIDGE-SMITH, INFRA-PATCH, INFRA-SW]
 ---

@@ -2,8 +2,8 @@
 id: BOT-008
 title: 浮動快捷按鈕組：獨立啟動／停止掛機鈕、暗幕鈕與垂直／橫向排列可選
 version: 1.0
-updated: 2026-12-17 20:22
-status: ready
+updated: 2026-12-17 20:33
+status: done
 depends_on: []
 related_features: [BOT-LOOP]
 ---

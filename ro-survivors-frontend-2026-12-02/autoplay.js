@@ -56,6 +56,9 @@
     wakeLock: true,
     fabPos: "bl", // "bl" | "br2" | "br" | "tr" | "tl" | "tc"
     fabIconOnly: false,
+    fabQuickToggle: true,
+    fabQuickSaver: true,
+    fabLayout: "auto",
     autoSellEnabled: false,
     autoSellScope: "new",
     autoSellTiers: { q0: true, q1: true, q2: true, q3: true, l1: false, l2: false, l3: false, l4: false, r3: false, r4: false },
@@ -251,6 +254,9 @@
         wakeLock: p.wakeLock !== undefined ? Boolean(p.wakeLock) : true,
         fabPos: ["bl", "br2", "br", "tr", "tl", "tc"].includes(p.fabPos) ? p.fabPos : "bl",
         fabIconOnly: Boolean(p.fabIconOnly),
+        fabQuickToggle: p.fabQuickToggle !== undefined ? Boolean(p.fabQuickToggle) : true,
+        fabQuickSaver: p.fabQuickSaver !== undefined ? Boolean(p.fabQuickSaver) : true,
+        fabLayout: ["auto", "vertical", "horizontal"].includes(p.fabLayout) ? p.fabLayout : "auto",
         autoSellEnabled: Boolean(p.autoSellEnabled),
         autoSellScope: p.autoSellScope === "all" ? "all" : "new",
         autoSellTiers: (() => {
@@ -355,6 +361,13 @@
   }
 
   const AUTOPLAY_CHANGELOG = [
+    {
+      ver: "v2.13",
+      date: "2026-12-17",
+      items: [
+        ["新增", "浮動按鈕組新增獨立「▶/⏹ 啟動／停止掛機」與「🌙 省電暗幕」快捷鈕，並支援垂直／橫向排列可選（預設角落垂直疊放，不擋手機技能欄）。", "Added standalone ▶/⏹ Start/Stop and 🌙 Power-Saver quick buttons with vertical/horizontal layout options (vertical in corners by default).", "独立した「▶/⏹ 開始/停止」と「🌙 省電力暗幕」のクイックボタンを追加し、縦・横の配置切替に対応しました。"],
+      ],
+    },
     {
       ver: "v2.12",
       date: "2026-12-16",
@@ -2089,6 +2102,27 @@
     fabBtn.classList.toggle("ap-on", state.enabled);
     fabBtn.classList.toggle("icon-only", state.fabIconOnly);
     fabDot.style.display = state.fabIconOnly && state.enabled ? "block" : "none";
+    const qToggle = document.getElementById("ro-ap-fab-toggle");
+    const qSaver = document.getElementById("ro-ap-fab-saver");
+    if (qToggle) {
+      qToggle.style.display = state.fabQuickToggle ? "inline-flex" : "none";
+      qToggle.classList.toggle("ap-on", state.enabled);
+      qToggle.classList.toggle("icon-only", state.fabIconOnly);
+      if (state.fabIconOnly) {
+        qToggle.textContent = state.enabled ? "⏹" : "▶";
+      } else if (countdownTimer && countdownLeftMs > 0) {
+        qToggle.textContent = `⏹ ${Math.ceil(countdownLeftMs / 1000)}s`;
+      } else if (state.enabled) {
+        qToggle.textContent = session.runs > 0 ? `⏹ ${tl("停止", "Stop", "停止")} #${session.runs}` : tl("⏹ 停止", "⏹ Stop", "⏹ 停止");
+      } else {
+        qToggle.textContent = tl("▶ 啟動", "▶ Start", "▶ 開始");
+      }
+    }
+    if (qSaver) {
+      qSaver.style.display = state.fabQuickSaver ? "inline-flex" : "none";
+      qSaver.classList.toggle("icon-only", state.fabIconOnly);
+      qSaver.textContent = state.fabIconOnly ? "🌙" : tl("🌙 暗幕", "🌙 Saver", "🌙 暗幕");
+    }
 
     if (countdownTimer && countdownLeftMs > 0) {
       const sec = Math.ceil(countdownLeftMs / 1000);
@@ -2856,7 +2890,7 @@
     if (fabLabel) {
       fabLabel.textContent = state.fabIconOnly ? "🔁" : tl("🔁 自動重開", "🔁 Auto-Loop", "🔁 自動周回");
     }
-    setText("ro-ap-title", tl("🔁 自動掛機 v2.12（獨立模組）", "🔁 Auto-Loop v2.12", "🔁 自動周回 v2.12（独立）"));
+    setText("ro-ap-title", tl("🔁 自動掛機 v2.13（獨立模組）", "🔁 Auto-Loop v2.13", "🔁 自動周回 v2.13（独立）"));
     renderNewsBox();
     setText("ro-ap-sec-loop", tl("循環重開與停損規則", "Loop & Stop-Loss Rules", "自動再出撃・停止ルール"));
     setText("ro-ap-sec-move", tl("精簡撿物與月夜貓躲鐘", "Pickup & Moonlight Bell", "回収・月夜猫安全圏"));
@@ -2933,6 +2967,14 @@
     setChkLabel("ro-ap-stop-bat", tl("<b>低電量自動停刷</b>（未充電且電量 ≤ 20% 自動停止）", "<b>Low Battery Stop</b> (≤ 20% unplugged)", "<b>低バッテリー自動停止</b>（20%以下）"));
     setChkLabel("ro-ap-wakelock", tl("<b>手機螢幕常亮（Wake Lock 防鎖屏）</b>", "<b>Keep Screen Awake (Wake Lock)</b>", "<b>画面スリープ防止（Wake Lock）</b>"));
     setChkLabel("ro-ap-icon-only", tl("<b>按鈕只顯示圖示（迷你圓鈕，不擋畫面）</b>", "<b>Icon-only Mini Button</b>", "<b>アイコンのみ表示</b>"));
+    setText("ro-ap-lbl-layout", tl("快捷鈕排列方向：", "Quick Button Layout:", "クイックボタン配置："));
+    const layoutGridEl = document.getElementById("ro-ap-layout-grid");
+    if (layoutGridEl) {
+      const lMap = { auto: tl("自動（角落垂直）", "Auto (Vertical)", "自動（縦並び）"), vertical: tl("垂直", "Vertical", "縦並び"), horizontal: tl("橫向", "Horizontal", "横並び") };
+      for (const b of layoutGridEl.querySelectorAll("button")) b.textContent = lMap[b.dataset.val] || b.dataset.val;
+    }
+    setChkLabel("ro-ap-quick-toggle-chk", tl("顯示獨立啟動／停止鈕（▶/⏹）", "Show Quick Start/Stop Button (▶/⏹)", "独立の開始/停止ボタンを表示 (▶/⏹)"));
+    setChkLabel("ro-ap-quick-saver-chk", tl("顯示獨立暗幕鈕（🌙）", "Show Quick Saver Button (🌙)", "独立の省電力暗幕ボタンを表示 (🌙)"));
     setChkLabel("ro-ap-saver-mute", tl("🌙 省電暗幕開啟時自動靜音遊戲（解鎖後恢復）", "🌙 Auto-Mute Game in OLED Saver (restores on unlock)", "🌙 省電力暗幕中はゲームを自動ミュート（解除で復元）"));
 
     if (modeGrid) {
@@ -3020,7 +3062,14 @@
     if (!uiReady) return;
     applyI18n();
 
-    if (fabRoot) fabRoot.className = `pos-${state.fabPos}`;
+    if (fabRoot) {
+      const isVert = state.fabLayout === "vertical" || (state.fabLayout === "auto" && state.fabPos !== "tc");
+      const isBottom = state.fabPos === "bl" || state.fabPos === "br" || state.fabPos === "br2";
+      const isRight = state.fabPos === "br" || state.fabPos === "br2" || state.fabPos === "tr";
+      const layoutCls = isVert ? (isBottom ? "layout-col-rev" : "layout-col") : (isRight ? "layout-row-rev" : "layout-row");
+      const alignCls = state.fabPos === "tc" ? "align-center" : isRight ? "align-end" : "align-start";
+      fabRoot.className = `pos-${state.fabPos} ${layoutCls} ${alignCls}`;
+    }
     updateFabBadge();
     updateBanner();
 
@@ -3045,6 +3094,11 @@
     setActiveGrid(timeGrid, state.maxMinutes);
     setActiveGrid(stratGrid, state.pickStrategy);
     setActiveGrid(posGrid, state.fabPos);
+    setActiveGrid(document.getElementById("ro-ap-layout-grid"), state.fabLayout);
+    const qtChk = document.getElementById("ro-ap-quick-toggle-chk");
+    if (qtChk) qtChk.checked = Boolean(state.fabQuickToggle);
+    const qsChk = document.getElementById("ro-ap-quick-saver-chk");
+    if (qsChk) qsChk.checked = Boolean(state.fabQuickSaver);
     setActiveGrid(crowdGrid, state.crowdEscape);
     setActiveGrid(t3Grid, state.autoT3Totem);
     setActiveGrid(engageGrid, state.engageStyle);
@@ -3118,6 +3172,8 @@
       #ro-ap-root {
         position: fixed;
         z-index: 99998;
+        display: flex;
+        gap: 6px;
         font-family: system-ui, -apple-system, "Noto Sans TC", sans-serif;
         color: #eef3ff;
         user-select: none;
@@ -3130,8 +3186,15 @@
       #ro-ap-root.pos-tr { top: calc(10px + env(safe-area-inset-top, 0px)); right: calc(12px + env(safe-area-inset-right, 0px)); }
       #ro-ap-root.pos-tl { top: calc(10px + env(safe-area-inset-top, 0px)); left: calc(12px + env(safe-area-inset-left, 0px)); }
       #ro-ap-root.pos-tc { top: calc(8px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); }
+      #ro-ap-root.layout-col { flex-direction: column; }
+      #ro-ap-root.layout-col-rev { flex-direction: column-reverse; }
+      #ro-ap-root.layout-row { flex-direction: row; }
+      #ro-ap-root.layout-row-rev { flex-direction: row-reverse; }
+      #ro-ap-root.align-start { align-items: flex-start; }
+      #ro-ap-root.align-end { align-items: flex-end; }
+      #ro-ap-root.align-center { align-items: center; }
 
-      #ro-ap-fab {
+      #ro-ap-fab, #ro-ap-fab-toggle, #ro-ap-fab-saver {
         display: inline-flex;
         flex-direction: column;
         align-items: flex-start;
@@ -3151,12 +3214,12 @@
         position: relative;
         touch-action: manipulation;
       }
-      #ro-ap-fab.ap-on {
+      #ro-ap-fab.ap-on, #ro-ap-fab-toggle.ap-on {
         border-color: rgba(84, 197, 135, 0.85);
         box-shadow: 0 0 12px rgba(47, 143, 91, 0.55), 0 4px 14px rgba(0, 0, 0, 0.35);
       }
-      #ro-ap-fab:hover { background: rgba(28, 44, 80, 0.95); }
-      #ro-ap-fab.icon-only {
+      #ro-ap-fab:hover, #ro-ap-fab-toggle:hover, #ro-ap-fab-saver:hover { background: rgba(28, 44, 80, 0.95); }
+      #ro-ap-fab.icon-only, #ro-ap-fab-toggle.icon-only, #ro-ap-fab-saver.icon-only {
         width: 34px;
         height: 34px;
         padding: 0;
@@ -3411,6 +3474,8 @@
         <span id="ro-ap-badge" class="off">關閉</span>
         <span id="ro-ap-fab-dot"></span>
       </button>
+      <button id="ro-ap-fab-toggle" type="button">▶ 啟動</button>
+      <button id="ro-ap-fab-saver" type="button">🌙 暗幕</button>
     `;
     document.body.appendChild(fabRoot);
 
@@ -3451,7 +3516,7 @@
     modalEl.innerHTML = `
       <div id="ro-ap-panel">
         <div class="ro-ap-head">
-          <div class="ro-ap-title" id="ro-ap-title">🔁 自動掛機 v2.12（獨立模組）</div>
+          <div class="ro-ap-title" id="ro-ap-title">🔁 自動掛機 v2.13（獨立模組）</div>
           <button type="button" class="ro-ap-close" id="ro-ap-close">✕</button>
         </div>
 
@@ -3572,6 +3637,10 @@
           <h4 id="ro-ap-sec-ui">按鈕外觀與操作</h4>
           <div class="ro-ap-sub-lbl" id="ro-ap-lbl-pos">按鈕位置：</div>
           <div class="ro-ap-grid" id="ro-ap-pos-grid" style="margin-bottom:8px;"></div>
+          <div class="ro-ap-sub-lbl" id="ro-ap-lbl-layout">快捷鈕排列方向：</div>
+          <div class="ro-ap-grid" id="ro-ap-layout-grid" style="margin-bottom:8px;"></div>
+          <label class="ro-ap-chk"><input type="checkbox" id="ro-ap-quick-toggle-chk" /><span></span></label>
+          <label class="ro-ap-chk"><input type="checkbox" id="ro-ap-quick-saver-chk" /><span></span></label>
           <label class="ro-ap-chk"><input type="checkbox" id="ro-ap-icon-only" /><span></span></label>
           <label class="ro-ap-chk"><input type="checkbox" id="ro-ap-saver-mute" /><span></span></label>
         </div>
@@ -3625,6 +3694,13 @@
     advScriptEl = document.getElementById("ro-ap-adv-script");
     scriptMsgEl = document.getElementById("ro-ap-script-msg");
     posGrid = document.getElementById("ro-ap-pos-grid");
+    const layoutGrid = document.getElementById("ro-ap-layout-grid");
+    const quickToggleChk = document.getElementById("ro-ap-quick-toggle-chk");
+    const quickSaverChk = document.getElementById("ro-ap-quick-saver-chk");
+    const fabQuickToggleBtn = document.getElementById("ro-ap-fab-toggle");
+    const fabQuickSaverBtn = document.getElementById("ro-ap-fab-saver");
+    if (fabQuickToggleBtn) fabQuickToggleBtn.onclick = () => { vibe(25); setEnabled(!state.enabled, true); };
+    if (fabQuickSaverBtn) fabQuickSaverBtn.onclick = () => { vibe(25); openSaver(); };
     crowdGrid = document.getElementById("ro-ap-crowd-grid");
     t3Grid = document.getElementById("ro-ap-t3-grid");
     engageGrid = document.getElementById("ro-ap-engage-grid");
@@ -3700,6 +3776,9 @@
     });
     buildButtons(stratGrid, ["vanilla", "balanced", "dps", "survive"], (v) => { state.pickStrategy = v; });
     buildButtons(posGrid, ["bl", "br2", "br", "tr", "tl", "tc"], (v) => { state.fabPos = v; });
+    buildButtons(layoutGrid, ["auto", "vertical", "horizontal"], (v) => { state.fabLayout = v; });
+    if (quickToggleChk) quickToggleChk.onchange = () => { state.fabQuickToggle = quickToggleChk.checked; saveState(); refreshUI(); };
+    if (quickSaverChk) quickSaverChk.onchange = () => { state.fabQuickSaver = quickSaverChk.checked; saveState(); refreshUI(); };
     buildButtons(crowdGrid, ["off", "urgent", "active"], (v) => { state.crowdEscape = v; });
     buildButtons(t3Grid, ["off", "nearest", "totem", "caster"], (v) => { state.autoT3Totem = v; });
     buildButtons(engageGrid, ["auto", "melee", "ranged"], (v) => { state.engageStyle = v; });
