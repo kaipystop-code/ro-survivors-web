@@ -1426,75 +1426,78 @@
       };
       let okCnt = 0, brokenCnt = 0, noOreCnt = 0, lastRf = 0, refineStepCount = 0, usedBatchCommit = false, batchSummaryShown = false;
       const noOreIds = new Set();
-      for (let idx = 0; idx < targets.length; idx++) {
-        if (abortAnim) break;
-        const { it, meta } = targets[idx];
-        let curRf = it.refine ?? 0;
-        lastRf = curRf;
-        if (meta.oreId && noOreIds.has(meta.oreId)) {
-          noOreCnt++;
-          if (!skipAnim) appendLog(`⏭️ [${idx + 1}/${targets.length}] ${meta.name} (${tl("缺礦略過", "No ore", "鉱石不足")})`, "#ffcf6e");
-          continue;
-        }
-        let broken = false, outOfOre = false;
-        while (curRf < tgt && !abortAnim) {
-          if (skipAnim) {
-            usedBatchCommit = true;
-            if (!batchSummaryShown) {
-              batchSummaryShown = true;
-              if (stEl) stEl.textContent = `⚡ ${tl("正在快速結算剩餘裝備…", "Fast-finishing remaining gear...", "残りの装備を高速処理中…")}`;
-            }
-          } else {
-            if (stEl) stEl.textContent = `🔨 ${tl("正在精煉", "Refining", "精錬中")} [${meta.name}] +${curRf} → +${curRf + 1} (${idx + 1}/${targets.length})`;
-            if (fillEl) fillEl.style.width = `${Math.round(((idx + Math.min(1, curRf / tgt)) / targets.length) * 100)}%`;
-          }
-          const res = skipAnim ? bridge.refine(it.uid, { batch: true }) : bridge.refine(it.uid);
-          refineStepCount++;
-          if (res?.broken) {
-            broken = true;
-            if (!skipAnim) {
-              flashDet(false);
-              appendLog(`💥 ${res.oldName || meta.name} +${curRf + 1} ${tl("失敗爆裝", "BROKE!", "破損！")}`, "#ff8a75");
-            } else if (!abortAnim && refineStepCount % 20 === 0) {
-              await new Promise((r) => setTimeout(r, 0));
-            }
-            break;
-          }
-          if (!res?.ok) {
-            if (res?.reason === "no_ore" && meta.oreId) noOreIds.add(meta.oreId);
-            outOfOre = true;
-            if (!skipAnim) {
-              appendLog(`⚠️ ${meta.name} +${curRf} ${tl("礦石不足", "Out of ore", "鉱石不足")}`, "#ffcf6e");
-            } else if (!abortAnim && refineStepCount % 20 === 0) {
-              await new Promise((r) => setTimeout(r, 0));
-            }
-            break;
-          }
-          curRf = res.newRefine ?? (curRf + 1);
+      try {
+        for (let idx = 0; idx < targets.length; idx++) {
+          if (abortAnim) break;
+          const { it, meta } = targets[idx];
+          let curRf = it.refine ?? 0;
           lastRf = curRf;
-          if (!skipAnim) {
-            flashDet(true);
-            appendLog(`✨ ${meta.name} → +${curRf}`, "#7ee2a8");
-            if (!abortAnim && (curRf < tgt || idx < targets.length - 1)) {
-              await new Promise((r) => setTimeout(r, 220));
-            }
-          } else if (!abortAnim && refineStepCount % 20 === 0) {
-            await new Promise((r) => setTimeout(r, 0));
+          if (meta.oreId && noOreIds.has(meta.oreId)) {
+            noOreCnt++;
+            if (!skipAnim) appendLog(`⏭️ [${idx + 1}/${targets.length}] ${meta.name} (${tl("缺礦略過", "No ore", "鉱石不足")})`, "#ffcf6e");
+            continue;
           }
+          let broken = false, outOfOre = false;
+          while (curRf < tgt && !abortAnim) {
+            if (skipAnim) {
+              usedBatchCommit = true;
+              if (!batchSummaryShown) {
+                batchSummaryShown = true;
+                if (stEl) stEl.textContent = `⚡ ${tl("正在快速結算剩餘裝備…", "Fast-finishing remaining gear...", "残りの装備を高速処理中…")}`;
+              }
+            } else {
+              if (stEl) stEl.textContent = `🔨 ${tl("正在精煉", "Refining", "精錬中")} [${meta.name}] +${curRf} → +${curRf + 1} (${idx + 1}/${targets.length})`;
+              if (fillEl) fillEl.style.width = `${Math.round(((idx + Math.min(1, curRf / tgt)) / targets.length) * 100)}%`;
+            }
+            const res = skipAnim ? bridge.refine(it.uid, { batch: true }) : bridge.refine(it.uid);
+            refineStepCount++;
+            if (res?.broken) {
+              broken = true;
+              if (!skipAnim) {
+                flashDet(false);
+                appendLog(`💥 ${res.oldName || meta.name} +${curRf + 1} ${tl("失敗爆裝", "BROKE!", "破損！")}`, "#ff8a75");
+              } else if (!abortAnim && refineStepCount % 500 === 0) {
+                await new Promise((r) => setTimeout(r, 0));
+              }
+              break;
+            }
+            if (!res?.ok) {
+              if (res?.reason === "no_ore" && meta.oreId) noOreIds.add(meta.oreId);
+              outOfOre = true;
+              if (!skipAnim) {
+                appendLog(`⚠️ ${meta.name} +${curRf} ${tl("礦石不足", "Out of ore", "鉱石不足")}`, "#ffcf6e");
+              } else if (!abortAnim && refineStepCount % 500 === 0) {
+                await new Promise((r) => setTimeout(r, 0));
+              }
+              break;
+            }
+            curRf = res.newRefine ?? (curRf + 1);
+            lastRf = curRf;
+            if (!skipAnim) {
+              flashDet(true);
+              appendLog(`✨ ${meta.name} → +${curRf}`, "#7ee2a8");
+              if (!abortAnim && (curRf < tgt || idx < targets.length - 1)) {
+                await new Promise((r) => setTimeout(r, 220));
+              }
+            } else if (!abortAnim && refineStepCount % 500 === 0) {
+              await new Promise((r) => setTimeout(r, 0));
+            }
+          }
+          if (broken) brokenCnt++;
+          else if (curRf >= tgt) okCnt++;
+          else if (outOfOre) noOreCnt++;
         }
-        if (broken) brokenCnt++;
-        else if (curRf >= tgt) okCnt++;
-        else if (outOfOre) noOreCnt++;
+      } finally {
+        if (usedBatchCommit) {
+          bridge.commitBatch?.(okCnt > 0);
+          appendLog(`⚡ ${tl("快速結算完成：", "Fast batch summary:", "高速一括完了：")} +${tgt} (${okCnt} ✓ / ${brokenCnt} 💥 / ${noOreCnt} ⚠️)`, "#9fc4ff");
+        }
+        if (fillEl) fillEl.style.width = "100%";
+        if (fEl) fEl.style.pointerEvents = "";
+        if (lEl) lEl.style.pointerEvents = "";
+        animRunning = false;
+        dirtyCache = true;
       }
-      if (usedBatchCommit) {
-        bridge.commitBatch?.(okCnt > 0);
-        appendLog(`⚡ ${tl("快速結算完成：", "Fast batch summary:", "高速一括完了：")} +${tgt} (${okCnt} ✓ / ${brokenCnt} 💥 / ${noOreCnt} ⚠️)`, "#9fc4ff");
-      }
-      if (fillEl) fillEl.style.width = "100%";
-      if (fEl) fEl.style.pointerEvents = "";
-      if (lEl) lEl.style.pointerEvents = "";
-      animRunning = false;
-      dirtyCache = true;
       if (isSingle) {
         if (abortAnim) { lastMsgOk = false; lastMsg = tl(`⏹ 已中斷，目前 +${lastRf}`, `⏹ Stopped at +${lastRf}`, `⏹ 中断 (+${lastRf})`); }
         else if (brokenCnt > 0) { lastMsgOk = false; lastMsg = tl(`💥 精煉失敗爆裝損毀！`, `💥 Item broke during refine!`, `💥 精錬失敗で破損しました！`); }
@@ -2639,7 +2642,7 @@
     modal.innerHTML = `
       <div id="ro-tb-panel">
         <div class="ro-tb-head">
-          <div class="ro-tb-title">⚙️ 單機外掛工具箱 v1.39</div>
+          <div class="ro-tb-title">⚙️ 單機外掛工具箱 v1.40</div>
           <button class="ro-tb-close" id="ro-tb-close" type="button">✕</button>
         </div>
 
@@ -2863,6 +2866,13 @@
     document.body.appendChild(modal);
 
     const TOOLBOX_CHANGELOG = [
+      {
+        ver: "v1.40",
+        date: "2026-12-18",
+        items: [
+          ["修正", "修正批量精煉「跳過動畫」期間仍反覆重讀 localStorage（`st`/`Pt`）導致卡頓與存檔遺失的問題，改為批次記憶體快取（`__batch`＋`invMap`）並以 `try/finally` 確保 `commitBatch` 必定寫回存檔。", "Fixed 'Skip Anim' batch refine re-parsing localStorage on every step (which caused lag and lost saves) by caching the session in memory (__batch + invMap) with try/finally commitBatch.", "一括精錬「スキップ」中に毎回localStorageを再読込していた問題（遅延・保存漏れ）を修正し、メモリキャッシュ（__batch + invMap）とtry/finallyによる確実な一括保存に対応しました。"],
+        ],
+      },
       {
         ver: "v1.39",
         date: "2026-12-18",

@@ -2,9 +2,9 @@
 id: PLG-010
 module: plugin
 version: 1.0
-status: ready
+status: done
 created: 2026-12-18 14:10
-updated: 2026-12-18 14:10
+updated: 2026-12-18 14:13
 ---
 
 # PLG-010：修正批量精煉跳過動畫仍重讀 localStorage 導致卡頓與存檔遺失
