@@ -2,9 +2,9 @@
 id: PLG-011
 module: plugin
 version: 1.0
-status: ready
+status: done
 created: 2026-12-18 14:38
-updated: 2026-12-18 14:38
+updated: 2026-12-18 14:42
 ---
 
 # PLG-011：強化版衝裝視窗支援缺礦自動補買與快捷大量購礦

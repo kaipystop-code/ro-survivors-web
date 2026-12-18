@@ -31,6 +31,7 @@
     seenChangelogVer: "",
     replaceSmith: false,
     batchRefineLimit: 100,
+    smithAutoBuyOre: false,
   };
 
   const FAB_ICONS = ["⚙️", "🧰", "🛠️", "⚡", "🍀"];
@@ -138,6 +139,7 @@
         batchRefineLimit: Number.isFinite(Number(p.batchRefineLimit)) && Number(p.batchRefineLimit) >= 1
           ? Math.floor(Number(p.batchRefineLimit))
           : 100,
+        smithAutoBuyOre: Boolean(p.smithAutoBuyOre),
       };
     } catch {
       return { ...defaultState };
@@ -1281,16 +1283,19 @@
         const warnTxt = unsafe
           ? tl("\n⚠️ 目標超過安全上限，失敗將爆裝損毀！（已自動排除穿戴中／上鎖／插卡／插寶石裝備）", "\n⚠️ Above safe limit: items may break! (Equipped, locked, carded, and jeweled gear excluded)", "\n⚠️ 安全上限超過のため破損リスクあり！（装備中・ロック・カード/宝石装着品は除外済）")
           : "";
+        const autoBuyTxt = state.smithAutoBuyOre
+          ? tl("\n💰 已開啟「缺礦自動用卡普拉點數補買」。", "\n💰 Auto-buy ore with Kafra points is ON.", "\n💰 不足時のカプラポイント自動購入が有効です。")
+          : "";
         const confirmMsg = totalM > limitN
           ? tl(
-              `目前篩選符合共 ${totalM} 件，本次將隨機抽取 ${limitN} 件批量精煉至 +${tgt}，確定要執行嗎？${warnTxt}`,
-              `Found ${totalM} matching items. Randomly sample ${limitN} items to refine to +${tgt}?${warnTxt}`,
-              `条件一致 ${totalM} 件中、ランダムで ${limitN} 件を抽出して +${tgt} まで一括精錬しますか？${warnTxt}`
+              `目前篩選符合共 ${totalM} 件，本次將隨機抽取 ${limitN} 件批量精煉至 +${tgt}，確定要執行嗎？${warnTxt}${autoBuyTxt}`,
+              `Found ${totalM} matching items. Randomly sample ${limitN} items to refine to +${tgt}?${warnTxt}${autoBuyTxt}`,
+              `条件一致 ${totalM} 件中、ランダムで ${limitN} 件を抽出して +${tgt} まで一括精錬しますか？${warnTxt}${autoBuyTxt}`
             )
           : tl(
-              `目前篩選符合共 ${totalM} 件，確定要批量精煉至 +${tgt} 嗎？${warnTxt}`,
-              `Batch refine all ${totalM} matching items to +${tgt}?${warnTxt}`,
-              `条件一致の ${totalM} 個の装備を +${tgt} まで一括精錬しますか？${warnTxt}`
+              `目前篩選符合共 ${totalM} 件，確定要批量精煉至 +${tgt} 嗎？${warnTxt}${autoBuyTxt}`,
+              `Batch refine all ${totalM} matching items to +${tgt}?${warnTxt}${autoBuyTxt}`,
+              `条件一致の ${totalM} 個の装備を +${tgt} まで一括精錬しますか？${warnTxt}${autoBuyTxt}`
             );
         if (!confirm(confirmMsg)) return;
         void runRefineBatchAnim(execTargets, tgt, false);
@@ -1371,7 +1376,66 @@
       batchRow.appendChild(lockBestBtn);
       batchRow.appendChild(mkBulkLockBtn(true, tl("🔒 篩選全上鎖", "🔒 Lock Filtered", "🔒 全てロック")));
       batchRow.appendChild(mkBulkLockBtn(false, tl("🔓 篩選全解鎖", "🔓 Unlock Filtered", "🔓 全て解除")));
+      const abLbl = document.createElement("label");
+      abLbl.style.cssText = "display:inline-flex;align-items:center;gap:4px;font-size:11.5px;color:#ffe39b;cursor:pointer;margin-left:4px;";
+      const abChk = document.createElement("input");
+      abChk.id = "ro-sm-autobuy-ore";
+      abChk.type = "checkbox";
+      abChk.checked = Boolean(state.smithAutoBuyOre);
+      abChk.onchange = () => {
+        state.smithAutoBuyOre = abChk.checked;
+        saveState();
+        renderDetail();
+      };
+      const abSp = document.createElement("span");
+      abSp.textContent = tl("缺礦自動用卡普拉點數補買", "Auto-buy ore (Kafra)", "不足時はカプラP購入");
+      abLbl.appendChild(abChk);
+      abLbl.appendChild(abSp);
+      batchRow.appendChild(abLbl);
       fEl.appendChild(batchRow);
+
+      if (typeof bridge.getOreShopInfo === "function" && typeof bridge.buyOre === "function") {
+        const shopInfo = bridge.getOreShopInfo();
+        const oreRow = document.createElement("div");
+        oreRow.id = "ro-sm-ore-shop";
+        oreRow.style.cssText = "display:flex;align-items:center;gap:6px;margin-top:4px;flex-wrap:wrap;padding:5px 7px;background:rgba(255,255,255,0.03);border:1px solid #2a3756;border-radius:7px;font-size:11px;";
+        const kBadge = document.createElement("span");
+        kBadge.style.cssText = "color:#ffe39b;font-weight:700;margin-right:4px;";
+        kBadge.textContent = `💰 ${tl("卡普拉點數", "Kafra", "カプラP")}: ${(shopInfo.kafra || 0).toLocaleString()}`;
+        oreRow.appendChild(kBadge);
+        for (const ore of (shopInfo.ores || [])) {
+          const grp = document.createElement("div");
+          grp.style.cssText = "display:inline-flex;align-items:center;gap:3px;background:#161f33;border:1px solid #2f3f64;border-radius:6px;padding:2px 5px;";
+          const nm = document.createElement("span");
+          nm.style.cssText = "color:#d5e2fa;";
+          nm.textContent = `${ore.name}:${ore.count}(${ore.price})`;
+          grp.appendChild(nm);
+          for (const qty of [100, 1000]) {
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "ro-sm-fbtn";
+            btn.style.cssText = "padding:1px 5px;font-size:10.5px;";
+            btn.textContent = `+${qty}`;
+            btn.disabled = animRunning || (shopInfo.kafra || 0) < (ore.price || 0) * qty;
+            btn.onclick = () => {
+              if (animRunning) return;
+              const r = bridge.buyOre(ore.id, qty);
+              if (r?.ok) {
+                dirtyCache = true;
+                lastMsgOk = true;
+                lastMsg = tl(`💰 已購買 ${ore.name} ×${qty}（剩餘卡普拉 ${(r.kafra || 0).toLocaleString()} 點）`, `💰 Bought ${ore.name} ×${qty} (Kafra left: ${(r.kafra || 0).toLocaleString()})`, `💰 ${ore.name} ×${qty} 購入（残り ${(r.kafra || 0).toLocaleString()} P）`);
+              } else {
+                lastMsgOk = false;
+                lastMsg = tl("卡普拉點數不足，無法購買礦石。", "Not enough Kafra points.", "カプラポイントが不足しています。");
+              }
+              renderAll();
+            };
+            grp.appendChild(btn);
+          }
+          oreRow.appendChild(grp);
+        }
+        fEl.appendChild(oreRow);
+      }
     };
 
     const runRefineBatchAnim = async (targets, tgt, isSingle) => {
@@ -1449,7 +1513,8 @@
               if (stEl) stEl.textContent = `🔨 ${tl("正在精煉", "Refining", "精錬中")} [${meta.name}] +${curRf} → +${curRf + 1} (${idx + 1}/${targets.length})`;
               if (fillEl) fillEl.style.width = `${Math.round(((idx + Math.min(1, curRf / tgt)) / targets.length) * 100)}%`;
             }
-            const res = skipAnim ? bridge.refine(it.uid, { batch: true }) : bridge.refine(it.uid);
+            const autoBuyOre = Boolean(state.smithAutoBuyOre);
+            const res = bridge.refine(it.uid, { batch: skipAnim, autoBuyOre });
             refineStepCount++;
             if (res?.broken) {
               broken = true;
@@ -1462,10 +1527,13 @@
               break;
             }
             if (!res?.ok) {
-              if (res?.reason === "no_ore" && meta.oreId) noOreIds.add(meta.oreId);
+              if ((res?.reason === "no_ore" || res?.reason === "no_kafra") && meta.oreId) noOreIds.add(meta.oreId);
               outOfOre = true;
               if (!skipAnim) {
-                appendLog(`⚠️ ${meta.name} +${curRf} ${tl("礦石不足", "Out of ore", "鉱石不足")}`, "#ffcf6e");
+                const reasonTxt = res?.reason === "no_kafra"
+                  ? tl("礦石與卡普拉點數均不足", "Out of ore & Kafra", "鉱石・カプラP不足")
+                  : tl("礦石不足", "Out of ore", "鉱石不足");
+                appendLog(`⚠️ ${meta.name} +${curRf} ${reasonTxt}`, "#ffcf6e");
               } else if (!abortAnim && refineStepCount % 500 === 0) {
                 await new Promise((r) => setTimeout(r, 0));
               }
@@ -1663,13 +1731,14 @@
           for (let lv = minT; lv <= ctx.maxRefine; lv++) {
             opts += `<option value="${lv}"${lv === singleTarget ? " selected" : ""}>+${lv}${lv <= ctx.safeRefine ? tl(" (安全)", " (Safe)", " (安全)") : ""}</option>`;
           }
+          const noOreBlocked = oreStock <= 0 && !state.smithAutoBuyOre;
           return `<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
             <select id="ro-sm-single-lv" style="background:#182136;color:#eef3ff;border:1px solid #35476e;border-radius:8px;padding:8px;font-size:12.5px;">${opts}</select>
-            <button type="button" class="ro-tb-btn primary" id="ro-sm-single-batch" style="flex:1;padding:9px 10px;font-size:12.5px;" ${oreStock <= 0 ? "disabled" : ""}>${tl("⚡ 連衝至目標", "⚡ Refine to Target", "⚡ 目標まで連続精錬")}</button>
+            <button type="button" class="ro-tb-btn primary" id="ro-sm-single-batch" style="flex:1;padding:9px 10px;font-size:12.5px;" ${noOreBlocked ? "disabled" : ""}>${tl("⚡ 連衝至目標", "⚡ Refine to Target", "⚡ 目標まで連続精錬")}</button>
           </div>`;
         })()}
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          ${meta.refinable ? `<button type="button" class="ro-sm-go" id="ro-sm-go" style="flex:1;" ${(isMax || oreStock <= 0 || lockBlocked) ? "disabled" : ""}>${isMax ? tl("已滿級", "Maxed", "最大") : lockBlocked ? tl("🔒 已上鎖保護", "🔒 Locked", "🔒 保護中") : tl(`🔨 精煉到 +${rf + 1}`, `🔨 Refine to +${rf + 1}`, `🔨 +${rf + 1}へ精錬`)}</button>` : ""}
+          ${meta.refinable ? `<button type="button" class="ro-sm-go" id="ro-sm-go" style="flex:1;" ${(isMax || (oreStock <= 0 && !state.smithAutoBuyOre) || lockBlocked) ? "disabled" : ""}>${isMax ? tl("已滿級", "Maxed", "最大") : lockBlocked ? tl("🔒 已上鎖保護", "🔒 Locked", "🔒 保護中") : tl(`🔨 精煉到 +${rf + 1}`, `🔨 Refine to +${rf + 1}`, `🔨 +${rf + 1}へ精錬`)}</button>` : ""}
           <button type="button" class="ro-tb-btn ${meta.equipped ? "warn" : "primary"}" id="ro-sm-equip" style="flex:1;padding:10px 12px;font-size:13px;" ${canEquipBtn ? "" : "disabled"}>${equipBtnLabel}</button>
           ${typeof bridge.toggleSafe === "function" ? `<button type="button" class="ro-tb-btn ${it.safe ? "warn" : ""}" id="ro-sm-safe" style="padding:10px 12px;font-size:13px;">${it.safe ? tl("🔓 解鎖", "🔓 Unlock", "🔓 解除") : tl("🔒 上鎖", "🔒 Lock", "🔒 ロック")}</button>` : ""}
         </div>
@@ -1730,7 +1799,7 @@
         goBtn.onclick = () => {
           if (lockBlocked) return;
           if (it.safe && rf >= ctx.safeRefine && !confirm(tl(`⚠️ 此裝備已上鎖保護！確定要冒爆裝風險精煉至 +${rf + 1} 嗎？`, `⚠️ This item is LOCKED! Refine to +${rf + 1} at risk of breaking?`, `⚠️ ロック中の装備です！破損リスクを承知で +${rf + 1} に精錬しますか？`))) return;
-          const res = bridge.refine(it.uid);
+          const res = bridge.refine(it.uid, { autoBuyOre: Boolean(state.smithAutoBuyOre) });
           dirtyCache = true;
           if (res?.ok) {
             lastMsgOk = true;
@@ -1740,7 +1809,9 @@
             lastMsg = tl(`💥 精煉失敗，${res.oldName} 已損毀！`, `💥 Failed! ${res.oldName} broke.`, `💥 失敗し、${res.oldName} は破損しました。`);
           } else {
             lastMsgOk = false;
-            lastMsg = tl("礦石不足或無法精煉。", "Not enough ore or cannot refine.", "鉱石不足または精錬不可。");
+            lastMsg = res?.reason === "no_kafra"
+              ? tl("礦石與卡普拉點數均不足，無法精煉。", "Not enough ore or Kafra points.", "鉱石とカプラPが不足しています。")
+              : tl("礦石不足或無法精煉。", "Not enough ore or cannot refine.", "鉱石不足または精錬不可。");
           }
           renderAll();
         };
@@ -2642,7 +2713,7 @@
     modal.innerHTML = `
       <div id="ro-tb-panel">
         <div class="ro-tb-head">
-          <div class="ro-tb-title">⚙️ 單機外掛工具箱 v1.40</div>
+          <div class="ro-tb-title">⚙️ 單機外掛工具箱 v1.41</div>
           <button class="ro-tb-close" id="ro-tb-close" type="button">✕</button>
         </div>
 
@@ -2866,6 +2937,13 @@
     document.body.appendChild(modal);
 
     const TOOLBOX_CHANGELOG = [
+      {
+        ver: "v1.41",
+        date: "2026-12-18",
+        items: [
+          ["新增", "強化版衝裝視窗新增「缺礦自動用卡普拉點數補買」開關（預設關閉，單衝／連衝／極速批量皆適用）與視窗內 4 種礦石 `+100`／`+1000` 快捷大量購礦列。", "Added an 'Auto-buy ore (Kafra)' toggle (default OFF, works in single/batch/fast-skip refine) and an in-modal +100/+1000 quick bulk ore shop bar in Enhanced Smith.", "強化精錬に「不足時カプラP自動購入」トグル（既定OFF・単発/連続/高速一括対応）と、4種鉱石の +100/+1000 クイック購入バーを追加しました。"],
+        ],
+      },
       {
         ver: "v1.40",
         date: "2026-12-18",
