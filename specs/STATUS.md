@@ -32,3 +32,4 @@
 | `BOT-008` | `bot` | 浮動快捷按鈕組：獨立啟動／停止掛機鈕、暗幕鈕與垂直／橫向排列可選 | `1.0` | `2026-12-17 20:33` | `done` | `specs/bot/fab-quick-buttons.md` |
 | `PLG-007` | `plugin` | 多詞條複合複選過濾（主素質／副詞條／指定技能）與防衝爆／防誤賣雙重保護 | `1.0` | `2026-12-17 20:57` | `done` | `specs/plugin/multi-affix-filter-and-protection.md` |
 | `PLG-008` | `plugin` | 批量精煉支援自訂件數上限（預設 100 件）與隨機抽樣執行 | `1.0` | `2026-12-18 13:22` | `done` | `specs/plugin/batch-refine-cap.md` |
+| `PLG-009` | `plugin` | 批量精煉「跳過動畫」延遲存檔與跳過逐行 DOM 排版（真正秒算完成） | `1.0` | `2026-12-18 13:42` | `ready` | `specs/plugin/batch-refine-fast-skip.md` |
