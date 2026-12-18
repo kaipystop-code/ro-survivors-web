@@ -30,6 +30,7 @@
     showAttackRing: false,
     seenChangelogVer: "",
     replaceSmith: false,
+    batchRefineLimit: 100,
   };
 
   const FAB_ICONS = ["⚙️", "🧰", "🛠️", "⚡", "🍀"];
@@ -133,6 +134,10 @@
         showPickupRing: Boolean(p.showPickupRing),
         showAttackRing: Boolean(p.showAttackRing),
         seenChangelogVer: typeof p.seenChangelogVer === "string" ? p.seenChangelogVer : "",
+        replaceSmith: Boolean(p.replaceSmith),
+        batchRefineLimit: Number.isFinite(Number(p.batchRefineLimit)) && Number(p.batchRefineLimit) >= 1
+          ? Math.floor(Number(p.batchRefineLimit))
+          : 100,
       };
     } catch {
       return { ...defaultState };
@@ -1209,6 +1214,31 @@
         bSel.appendChild(opt);
       }
       bSel.onchange = () => { batchTarget = Number(bSel.value) || 4; };
+      const bLimLbl = document.createElement("span");
+      bLimLbl.style.cssText = "font-size:11.5px;color:#b7c6e4;";
+      bLimLbl.textContent = tl("上限", "Cap", "上限");
+      const bLimInp = document.createElement("input");
+      bLimInp.id = "ro-sm-batch-limit";
+      bLimInp.type = "number";
+      bLimInp.min = "1";
+      bLimInp.step = "1";
+      bLimInp.value = String(Math.max(1, Math.floor(Number(state.batchRefineLimit) || 100)));
+      bLimInp.title = tl("單次批量精煉最大件數（超過將隨機抽樣）", "Max items per batch (random sample if exceeded)", "1回の一括精錬上限（超過時はランダム抽出）");
+      bLimInp.style.cssText = "width:62px;background:#182136;color:#eef3ff;border:1px solid #35476e;border-radius:6px;padding:3px 6px;font-size:11.5px;";
+      const commitBatchLim = (normalize) => {
+        const raw = Math.floor(Number(bLimInp.value));
+        if (Number.isFinite(raw) && raw >= 1) {
+          state.batchRefineLimit = raw;
+          saveState();
+          if (normalize) bLimInp.value = String(raw);
+        } else if (normalize) {
+          state.batchRefineLimit = 100;
+          bLimInp.value = "100";
+          saveState();
+        }
+      };
+      bLimInp.oninput = () => commitBatchLim(false);
+      bLimInp.onchange = () => commitBatchLim(true);
       const bGo = document.createElement("button");
       bGo.type = "button";
       bGo.className = "ro-sm-fbtn";
@@ -1234,15 +1264,36 @@
           renderAll();
           return;
         }
+        const totalM = targets.length;
+        const limitN = Math.max(1, Math.floor(Number(bLimInp.value) || state.batchRefineLimit || 100));
+        state.batchRefineLimit = limitN;
+        bLimInp.value = String(limitN);
+        saveState();
+        let execTargets = targets;
+        if (totalM > limitN) {
+          const pool = [...targets];
+          for (let i = pool.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [pool[i], pool[j]] = [pool[j], pool[i]];
+          }
+          execTargets = pool.slice(0, limitN);
+        }
         const warnTxt = unsafe
           ? tl("\n⚠️ 目標超過安全上限，失敗將爆裝損毀！（已自動排除穿戴中／上鎖／插卡／插寶石裝備）", "\n⚠️ Above safe limit: items may break! (Equipped, locked, carded, and jeweled gear excluded)", "\n⚠️ 安全上限超過のため破損リスクあり！（装備中・ロック・カード/宝石装着品は除外済）")
           : "";
-        if (!confirm(tl(
-          `確定將 ${targets.length} 件篩選裝備批量衝至 +${tgt} 嗎？${warnTxt}`,
-          `Batch refine ${targets.length} filtered items to +${tgt}?${warnTxt}`,
-          `絞り込んだ ${targets.length} 個の装備を +${tgt} まで一括精錬しますか？${warnTxt}`
-        ))) return;
-        void runRefineBatchAnim(targets, tgt, false);
+        const confirmMsg = totalM > limitN
+          ? tl(
+              `目前篩選符合共 ${totalM} 件，本次將隨機抽取 ${limitN} 件批量精煉至 +${tgt}，確定要執行嗎？${warnTxt}`,
+              `Found ${totalM} matching items. Randomly sample ${limitN} items to refine to +${tgt}?${warnTxt}`,
+              `条件一致 ${totalM} 件中、ランダムで ${limitN} 件を抽出して +${tgt} まで一括精錬しますか？${warnTxt}`
+            )
+          : tl(
+              `目前篩選符合共 ${totalM} 件，確定要批量精煉至 +${tgt} 嗎？${warnTxt}`,
+              `Batch refine all ${totalM} matching items to +${tgt}?${warnTxt}`,
+              `条件一致の ${totalM} 個の装備を +${tgt} まで一括精錬しますか？${warnTxt}`
+            );
+        if (!confirm(confirmMsg)) return;
+        void runRefineBatchAnim(execTargets, tgt, false);
       };
       const lockBestBtn = document.createElement("button");
       lockBestBtn.type = "button";
@@ -1282,6 +1333,8 @@
       };
       batchRow.appendChild(bLbl);
       batchRow.appendChild(bSel);
+      batchRow.appendChild(bLimLbl);
+      batchRow.appendChild(bLimInp);
       batchRow.appendChild(bGo);
       const mkBulkLockBtn = (toSafe, labelTxt) => {
         const btn = document.createElement("button");
@@ -1356,6 +1409,9 @@
         d.style.color = clr;
         d.textContent = txt;
         logEl.appendChild(d);
+        while (logEl.children.length > 50) {
+          logEl.removeChild(logEl.firstChild);
+        }
         logEl.scrollTop = logEl.scrollHeight;
       };
       const flashDet = (ok) => {
@@ -1364,7 +1420,7 @@
         void detEl.offsetWidth;
         detEl.classList.add(ok ? "ro-sm-flash-ok" : "ro-sm-flash-fail");
       };
-      let okCnt = 0, brokenCnt = 0, noOreCnt = 0, lastRf = 0;
+      let okCnt = 0, brokenCnt = 0, noOreCnt = 0, lastRf = 0, refineStepCount = 0;
       const noOreIds = new Set();
       for (let idx = 0; idx < targets.length; idx++) {
         if (abortAnim) break;
@@ -1381,16 +1437,23 @@
           if (stEl) stEl.textContent = `🔨 ${tl("正在精煉", "Refining", "精錬中")} [${meta.name}] +${curRf} → +${curRf + 1} (${idx + 1}/${targets.length})`;
           if (fillEl) fillEl.style.width = `${Math.round(((idx + Math.min(1, curRf / tgt)) / targets.length) * 100)}%`;
           const res = bridge.refine(it.uid);
+          refineStepCount++;
           if (res?.broken) {
             broken = true;
             flashDet(false);
             appendLog(`💥 ${res.oldName || meta.name} +${curRf + 1} ${tl("失敗爆裝", "BROKE!", "破損！")}`, "#ff8a75");
+            if (skipAnim && !abortAnim && refineStepCount % 20 === 0) {
+              await new Promise((r) => setTimeout(r, 0));
+            }
             break;
           }
           if (!res?.ok) {
             if (res?.reason === "no_ore" && meta.oreId) noOreIds.add(meta.oreId);
             outOfOre = true;
             appendLog(`⚠️ ${meta.name} +${curRf} ${tl("礦石不足", "Out of ore", "鉱石不足")}`, "#ffcf6e");
+            if (skipAnim && !abortAnim && refineStepCount % 20 === 0) {
+              await new Promise((r) => setTimeout(r, 0));
+            }
             break;
           }
           curRf = res.newRefine ?? (curRf + 1);
@@ -1399,6 +1462,8 @@
           appendLog(`✨ ${meta.name} → +${curRf}`, "#7ee2a8");
           if (!skipAnim && !abortAnim && (curRf < tgt || idx < targets.length - 1)) {
             await new Promise((r) => setTimeout(r, 220));
+          } else if (skipAnim && !abortAnim && refineStepCount % 20 === 0) {
+            await new Promise((r) => setTimeout(r, 0));
           }
         }
         if (broken) brokenCnt++;
@@ -2554,7 +2619,7 @@
     modal.innerHTML = `
       <div id="ro-tb-panel">
         <div class="ro-tb-head">
-          <div class="ro-tb-title">⚙️ 單機外掛工具箱 v1.37</div>
+          <div class="ro-tb-title">⚙️ 單機外掛工具箱 v1.38</div>
           <button class="ro-tb-close" id="ro-tb-close" type="button">✕</button>
         </div>
 
@@ -2778,6 +2843,13 @@
     document.body.appendChild(modal);
 
     const TOOLBOX_CHANGELOG = [
+      {
+        ver: "v1.38",
+        date: "2026-12-18",
+        items: [
+          ["強化", "衝裝視窗「批量精煉」新增自訂件數上限輸入框（預設 100 件），符合裝備超過上限時改用隨機抽樣執行，並限制即時戰報最多 50 筆與跳過動畫時每 20 次讓出畫面，避免大量精煉卡頓。", "Added a customizable batch refine cap (default 100) with Fisher-Yates random sampling when exceeded, capped live log DOM to 50 lines, and yielded every 20 refines when skipping animation.", "一括精錬に上限設定（既定100件・超過時はランダム抽出）を追加し、ログ上限50件およびアニメスキップ時の20回ごとのイベントループ解放でフリーズを防止しました。"],
+        ],
+      },
       {
         ver: "v1.37",
         date: "2026-12-17",

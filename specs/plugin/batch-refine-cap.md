@@ -2,8 +2,8 @@
 id: PLG-008
 title: 批量精煉支援自訂件數上限（預設 100 件）與隨機抽樣執行
 version: 1.0
-updated: 2026-12-18 13:17
-status: ready
+updated: 2026-12-18 13:22
+status: done
 depends_on: [PLG-005, PLG-006]
 related_features: [PLG-SMITH, INFRA-SW]
 ---
