@@ -34,3 +34,4 @@
 | `PLG-008` | `plugin` | 批量精煉支援自訂件數上限（預設 100 件）與隨機抽樣執行 | `1.0` | `2026-12-18 13:22` | `done` | `specs/plugin/batch-refine-cap.md` |
 | `PLG-009` | `plugin` | 批量精煉「跳過動畫」延遲存檔與跳過逐行 DOM 排版（真正秒算完成） | `1.0` | `2026-12-18 13:46` | `done` | `specs/plugin/batch-refine-fast-skip.md` |
 | `PLG-010` | `plugin` | 修正批量精煉跳過動畫仍重讀 localStorage（`st`/`Pt`）導致卡頓與存檔遺失 | `1.0` | `2026-12-18 14:13` | `done` | `specs/plugin/batch-refine-memory-session.md` |
+| `PLG-011` | `plugin` | 強化版衝裝視窗支援缺礦自動用卡普拉點數補買與快捷大量購礦（+100/+1000） | `1.0` | `2026-12-18 14:38` | `ready` | `specs/plugin/smith-auto-buy-ore.md` |
