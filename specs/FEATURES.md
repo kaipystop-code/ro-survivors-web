@@ -3,7 +3,7 @@
 > 本表盤點專案目前已完成的功能、對應程式碼路徑與主要介面／函式。  
 > 任何新增或變更功能於實作完成後，必須同步回填更新此檔。
 
-最後盤點日期：2026-12-18（已同步上游 `2.2.0+` PR #306；工具箱 `v1.38`／掛機 `v2.13`）
+最後盤點日期：2026-12-18（已同步上游 `2.2.0+` PR #306；工具箱 `v1.39`／掛機 `v2.13`）
 
 ## 一、自動掛機模組（`autoplay.js` / `specs/bot/`）
 
@@ -20,13 +20,13 @@
 
 | 功能 ID | 功能名稱 | 對應程式碼路徑 | 主要介面/函式 | 目前版本 | 備註 |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `PLG-UI` | 4 分頁精簡面板、按鈕外觀、iOS 遮罩與 HUD 小視窗 | `ro-survivors-frontend-2026-12-02/toolbox.js` | `mountUI`, `openModal`, `applyLang`, `applyTbTab`, `tickStats` | `v1.38` | 分頁：戰鬥 / 顯示 / 整理 / 存檔；`openModal` 加 `try/catch` 防卡死；注入 `body::before` 純黑安全區遮罩抗 iOS 霧化 |
-| `PLG-BATTLE` | 戰鬥倍速、PVP/世界王倍速保護、掉落率與線上機制還原 | `ro-survivors-frontend-2026-12-02/toolbox.js` | `getSpeed`, `tickStats`, `calcDrop`, `computeEffectiveDrop`, `safeMult`, `formatMult`, `isLouyangOnline` | `v1.38` | 適配 2.0.0 雙參數 `advance(dt, pace)` 修復倍速與暫停；新增 `guardOnlineSpeed`（預設鎖定 PVP/世界王原版速度）；`T3+` 寶石文案；含一般/Boss 掉率與單機補正 |
-| `PLG-SELL` | 一鍵賣裝（10 品質/階級＋9 大部位＋關鍵字＋詞條白名單保護）與清除「新」標籤 | `ro-survivors-frontend-2026-12-02/toolbox.js` | `#ro-tb-sell-btn`（呼叫 `window.__roShopBridge`）, `#ro-tb-clear-new`, `.ro-tb-keep-stat`, `#ro-tb-sell-keep-kw` | `v1.38` | 支援 9 大部位複選（含頭上/中/下）、`☑ 僅賣未精煉 (+0)` 預設保護、關鍵字排除/只賣、`🛡️ 保留詞條` 12 項白名單複選與自訂關鍵字保護（`PLG-007`）；強制跳過穿戴中/上鎖/初始/賣價<=0/插卡/寶石 |
-| `PLG-SMITH` | 強化版衝裝（逐次動畫連衝／自訂上限隨機抽樣批量）＋9 部位整理＋多詞條複合複選＋防衝爆保護 | `ro-survivors-frontend-2026-12-02/toolbox.js` | `openSmithModal`, `runRefineBatchAnim`, `shouldReplaceSmith`, `openSmith`, `#ro-sm-batch-limit`（呼叫 `window.__roSmithBridge`） | `v1.38` | 9 大部位複選、主素質/副詞條/動態指定技能多詞條複選（`AND/OR` 切換，`PLG-007`）、關鍵字搜尋、GS/技能%排序、篩選全上鎖/全解鎖、`☑ 禁止已上鎖衝 > +4` 保護（`PLG-007`）與「各組最強自動上鎖 🔒」；批量精煉支援自訂上限（預設 100 件）隨機抽樣、戰報上限 50 筆與跳過動畫讓出事件迴圈（`PLG-008`） |
-| `PLG-ENCHANT` | 附魔重鑄師 NPC 視窗 | `ro-survivors-frontend-2026-12-02/toolbox.js` | `openEnchanterModal`, `openEnchanter`（呼叫 `window.__roEnchanterCore`） | `v1.38` | 基礎費率 150/400/800/1200（數值）、250/600/1200/1800（技能），獨立 +50% 遞增各上限 10 次，超過現有點數 10% 跳確認警告 |
-| `PLG-SAVE` | 本機存檔匯出匯入與 GitHub Gist 雲端同步 | `ro-survivors-frontend-2026-12-02/toolbox.js` | `pushToCloud`, `pullFromCloud`, `snapshotGameSaves` | `v1.38` | 已有 `gistId` 時直接 `PATCH`、排除 `CLOUD_KEY` 與 `autoplay` 設定、60 秒冷卻與 403/429 自動暫停 15 分鐘 |
-| `PLG-CHANGELOG` | 三語系版本更新公告欄 | `ro-survivors-frontend-2026-12-02/toolbox.js` | `TOOLBOX_CHANGELOG` | `v1.38` | 位於「💾 存檔」分頁，白話繁中/EN/JA |
+| `PLG-UI` | 4 分頁精簡面板、按鈕外觀、iOS 遮罩與 HUD 小視窗 | `ro-survivors-frontend-2026-12-02/toolbox.js` | `mountUI`, `openModal`, `applyLang`, `applyTbTab`, `tickStats` | `v1.39` | 分頁：戰鬥 / 顯示 / 整理 / 存檔；`openModal` 加 `try/catch` 防卡死；注入 `body::before` 純黑安全區遮罩抗 iOS 霧化 |
+| `PLG-BATTLE` | 戰鬥倍速、PVP/世界王倍速保護、掉落率與線上機制還原 | `ro-survivors-frontend-2026-12-02/toolbox.js` | `getSpeed`, `tickStats`, `calcDrop`, `computeEffectiveDrop`, `safeMult`, `formatMult`, `isLouyangOnline` | `v1.39` | 適配 2.0.0 雙參數 `advance(dt, pace)` 修復倍速與暫停；新增 `guardOnlineSpeed`（預設鎖定 PVP/世界王原版速度）；`T3+` 寶石文案；含一般/Boss 掉率與單機補正 |
+| `PLG-SELL` | 一鍵賣裝（10 品質/階級＋9 大部位＋關鍵字＋詞條白名單保護）與清除「新」標籤 | `ro-survivors-frontend-2026-12-02/toolbox.js` | `#ro-tb-sell-btn`（呼叫 `window.__roShopBridge`）, `#ro-tb-clear-new`, `.ro-tb-keep-stat`, `#ro-tb-sell-keep-kw` | `v1.39` | 支援 9 大部位複選（含頭上/中/下）、`☑ 僅賣未精煉 (+0)` 預設保護、關鍵字排除/只賣、`🛡️ 保留詞條` 12 項白名單複選與自訂關鍵字保護（`PLG-007`）；強制跳過穿戴中/上鎖/初始/賣價<=0/插卡/寶石 |
+| `PLG-SMITH` | 強化版衝裝（逐次動畫連衝／自訂上限隨機抽樣批量／極速跳過動畫）＋9 部位整理＋多詞條複合複選＋防衝爆保護 | `ro-survivors-frontend-2026-12-02/toolbox.js` | `openSmithModal`, `runRefineBatchAnim`, `shouldReplaceSmith`, `openSmith`, `#ro-sm-batch-limit`（呼叫 `window.__roSmithBridge`） | `v1.39` | 9 大部位複選、主素質/副詞條/動態指定技能多詞條複選（`AND/OR` 切換，`PLG-007`）、關鍵字搜尋、GS/技能%排序、篩選全上鎖/全解鎖、`☑ 禁止已上鎖衝 > +4` 保護（`PLG-007`）與「各組最強自動上鎖 🔒」；批量精煉支援自訂上限（預設 100 件）隨機抽樣、戰報上限 50 筆與「跳過動畫」延遲存檔秒算（`PLG-008` / `PLG-009`） |
+| `PLG-ENCHANT` | 附魔重鑄師 NPC 視窗 | `ro-survivors-frontend-2026-12-02/toolbox.js` | `openEnchanterModal`, `openEnchanter`（呼叫 `window.__roEnchanterCore`） | `v1.39` | 基礎費率 150/400/800/1200（數值）、250/600/1200/1800（技能），獨立 +50% 遞增各上限 10 次，超過現有點數 10% 跳確認警告 |
+| `PLG-SAVE` | 本機存檔匯出匯入與 GitHub Gist 雲端同步 | `ro-survivors-frontend-2026-12-02/toolbox.js` | `pushToCloud`, `pullFromCloud`, `snapshotGameSaves` | `v1.39` | 已有 `gistId` 時直接 `PATCH`、排除 `CLOUD_KEY` 與 `autoplay` 設定、60 秒冷卻與 403/429 自動暫停 15 分鐘 |
+| `PLG-CHANGELOG` | 三語系版本更新公告欄 | `ro-survivors-frontend-2026-12-02/toolbox.js` | `TOOLBOX_CHANGELOG` | `v1.39` | 位於「💾 存檔」分頁，白話繁中/EN/JA |
 
 ## 三、主程式橋接層（`main-B5fPZH1M.js` / `soul_linker-JI7_ZzFw.js` / 由 `scripts/patches.json` 管理）
 
@@ -35,7 +35,7 @@
 | `BRIDGE-AUTOPLAY` | 掛機橋接掛鉤（選牌、大鐘、紅區、結算、職業清單） | `ro-survivors-frontend-2026-12-02/build/main-B5fPZH1M.js` | `window.__roAutoplay.bind`（`setSaverMute`, `getActiveClassId`, `getClassContext`, `replayLastStage`, `getChestSchema`, `getPerksCap`）、`dE`、`uE`、`ke()`→`onTelegraph`、`H22_STAGE_START`、`H28_RUN_END` | `2.2.0+` | `setSaverMute` 控制 `H.hush` 暗幕自動靜音；`getClassContext` 依 `ch.promotion \|\| ch.job` 分支建頁並透過 `Ju(ch)` 顯示超二轉職稱；`H20`/`H24`/`H25`/`H26` 已適配 `2.2.0+` 未壓縮區段並保留 `W.guildWar?.update` 與原生 `wantsAutoDeity`；`onRunEnd` 排除一般小怪共用卡（`BOT-001`） |
 | `BRIDGE-TOOLBOX` | 工具箱帳號與屬性橋接 | `ro-survivors-frontend-2026-12-02/build/main-B5fPZH1M.js` | `window.__roToolbox.bindAccount`（`Pt`, `Yo`, `Jv`, `jE`, `getLang`, `skillName`）、`H07_DROP_RATE_DR`、`H14_SKIP_REVEAL_GEAR`、`H20_TICK_AND_SPEED` | `2.2.0+` | `H20` 傳入遊戲實例 `W` 給 `getSpeed(orig, W)`；`H14` 適配 PR #305 `autoSold` 標記；`Dr(a)` 傳入 `(dt, dt, void 0)` 避免掉率 `NaN` |
 | `BRIDGE-SHOP` | 賣裝橋接介面 | `ro-survivors-frontend-2026-12-02/build/main-B5fPZH1M.js` | `window.__roShopBridge`（`getSellPrice`, `getTier`, `getSlot`, `getEquippedUids`, `getAccount`, `saveAccount`, `isStarter`） | `2.2.0+` | 新增 `getSlot(it)` 供 9 大部位賣裝篩選（`PLG-006`） |
-| `BRIDGE-SMITH` | 衝裝與穿脫橋接介面 | `ro-survivors-frontend-2026-12-02/build/main-B5fPZH1M.js` | `window.__roSmithBridge`（`getContext`, `isRefinable`, `getRefinableItems`, `getMeta`, `refine`, `toggleEquip`, `toggleSafe`） | `2.2.0+` | 新增 `toggleSafe(uid)` 與 `affixStats`/`skillValue`（`PLG-006`）；`__getSkillJob` 優先查詢 `window.__roEnchanterCore.getSkillJob`；`getRefinableItems` 快取 `st(a)` |
+| `BRIDGE-SMITH` | 衝裝與穿脫橋接介面 | `ro-survivors-frontend-2026-12-02/build/main-B5fPZH1M.js` | `window.__roSmithBridge`（`getContext`, `isRefinable`, `getRefinableItems`, `getMeta`, `refine`, `commitBatch`, `toggleEquip`, `toggleSafe`） | `2.2.0+` | 新增 `toggleSafe(uid)` 與 `affixStats`/`skillValue`（`PLG-006`）；`refine(uid, { batch: true })`＋`commitBatch(okAny)` 支援跳過動畫延遲存檔秒算（`PLG-009`）；`__getSkillJob` 優先查詢 `window.__roEnchanterCore.getSkillJob`；`getRefinableItems` 快取 `st(a)` |
 | `BRIDGE-ENCHANT` | 附魔核心注入介面 | `ro-survivors-frontend-2026-12-02/build/soul_linker-JI7_ZzFw.js` | `window.__roEnchanterCore`（`rerollSkill`, `rerollSlot`, `formatAffix`, `getSkillJob`） | `2.2.0+` | 由 `SL01_ENCHANTER_CORE` 補丁注入；`getSkillJob` 透過 `Xo.damaging` 完整分類一轉與 13 個二轉天賦傷害技（`PLG-004`） |
 
 ## 四、補丁腳本、快取與部署

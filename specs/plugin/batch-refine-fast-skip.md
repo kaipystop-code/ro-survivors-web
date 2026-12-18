@@ -2,8 +2,8 @@
 id: PLG-009
 title: 批量精煉「跳過動畫」延遲存檔與跳過逐行 DOM 排版（真正秒算完成）
 version: 1.0
-updated: 2026-12-18 13:42
-status: ready
+updated: 2026-12-18 13:46
+status: done
 depends_on: [PLG-006, PLG-008]
 related_features: [PLG-SMITH, BRIDGE-SMITH, INFRA-PATCH, INFRA-SW]
 ---
