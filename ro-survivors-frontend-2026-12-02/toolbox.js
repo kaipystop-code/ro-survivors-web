@@ -9,7 +9,9 @@
     noSpeedPenalty: false,
     drop: null, // null = original, or 1..10
     bossDrop: null, // null = follow drop, or 1..10
-    fragMult: 1, // 1, 2, 4, 6, 8, 10
+    fragMult: 1, // 1, 2, 4, 6, 8, 10, 100
+    fragEventLouyang: true,
+    fragEventXmas: true,
     skipReveal: false,
     onlineCap: false,
     cardCapPerId: 2,
@@ -110,7 +112,9 @@
         noSpeedPenalty: Boolean(p.noSpeedPenalty),
         drop: Number.isFinite(p.drop) && p.drop >= 1 && p.drop <= 10 ? Math.round(p.drop) : null,
         bossDrop: Number.isFinite(p.bossDrop) && p.bossDrop >= 1 && p.bossDrop <= 10 ? Math.round(p.bossDrop) : null,
-        fragMult: [1, 2, 4, 6, 8, 10].includes(Number(p.fragMult)) ? Number(p.fragMult) : 1,
+        fragMult: [1, 2, 4, 6, 8, 10, 100].includes(Number(p.fragMult)) ? Number(p.fragMult) : 1,
+        fragEventLouyang: p.fragEventLouyang !== undefined ? Boolean(p.fragEventLouyang) : true,
+        fragEventXmas: p.fragEventXmas !== undefined ? Boolean(p.fragEventXmas) : true,
         skipReveal: Boolean(p.skipReveal),
         onlineCap: Boolean(p.onlineCap),
         cardCapPerId: Number.isFinite(p.cardCapPerId) && p.cardCapPerId >= 1 && p.cardCapPerId <= 9 ? Math.round(p.cardCapPerId) : 2,
@@ -488,8 +492,21 @@
     onBallPickup(ballIdx) {
       const idx = Number(ballIdx);
       if (idx >= 0 && idx <= 2) {
-        state.festivalBalls[idx] = (state.festivalBalls[idx] || 0) + (state.fragMult || 1);
+        const mult = state.fragEventLouyang ? (state.fragMult || 1) : 1;
+        state.festivalBalls[idx] = (state.festivalBalls[idx] || 0) + mult;
         saveState();
+        return;
+      }
+      const xmasGiftIds = { 3: 12355, 4: 22685, 5: 7036 };
+      const itemId = xmasGiftIds[idx];
+      if (itemId) {
+        const mult = state.fragEventXmas ? (state.fragMult || 1) : 1;
+        if (mult > 1) {
+          const doc = readAccount();
+          if (!doc.materials) doc.materials = {};
+          doc.materials[itemId] = Number(doc.materials[itemId] || 0) + (mult - 1);
+          writeAccount(doc);
+        }
       }
     },
     consumeIncenseIfLit(lit, setLit) {
@@ -2713,7 +2730,7 @@
     modal.innerHTML = `
       <div id="ro-tb-panel">
         <div class="ro-tb-head">
-          <div class="ro-tb-title">⚙️ 單機外掛工具箱 v1.41</div>
+          <div class="ro-tb-title">⚙️ 單機外掛工具箱 v1.42</div>
           <button class="ro-tb-close" id="ro-tb-close" type="button">✕</button>
         </div>
 
@@ -2779,9 +2796,19 @@
             <input type="checkbox" id="ro-tb-louyang-100" />
             <span>↳ <b>墨蛇出場機率 100%</b>（白素貞倒下必出墨蛇，不勾選則依原版 12.5% / 點香 50%）</span>
           </label>
-          <div class="ro-tb-row" style="margin:2px 0 8px 20px;">
-            <span>↳ 燈籠節寶珠掉落倍率：</span>
+          <div class="ro-tb-row" style="margin:2px 0 4px 20px;">
+            <span>↳ 活動掉落倍率：</span>
             <div class="ro-tb-grid" id="ro-tb-frag-grid"></div>
+          </div>
+          <div style="display:flex;gap:12px;flex-wrap:wrap;padding-left:28px;margin-bottom:8px;font-size:11.5px;opacity:0.95;">
+            <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;">
+              <input type="checkbox" id="ro-tb-frag-louyang" />
+              <span id="ro-tb-frag-louyang-lbl">洛陽燈籠節寶珠</span>
+            </label>
+            <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;">
+              <input type="checkbox" id="ro-tb-frag-xmas" />
+              <span id="ro-tb-frag-xmas-lbl">薑餅城雪夜祭禮物</span>
+            </label>
           </div>
           <label class="ro-tb-chk">
             <input type="checkbox" id="ro-tb-ms008" />
@@ -2937,6 +2964,13 @@
     document.body.appendChild(modal);
 
     const TOOLBOX_CHANGELOG = [
+      {
+        ver: "v1.42",
+        date: "2026-12-19",
+        items: [
+          ["新增", "節慶活動掉落倍率整合「洛陽燈籠節寶珠」與「薑餅城雪夜祭禮物（聖誕禮物／暴風騎士禮物／卡崙之牙）」為統一倍率（原版 / x2 / x4 / x6 / x8 / x10 / x100），並改由勾選指定套用活動。", "Unified festival drop multiplier (Default / x2 / x4 / x6 / x8 / x10 / x100) with checkboxes for both Luoyang Lantern Balls and Lutie Snow Festival Gifts.", "イベントドロップ倍率を共通化（通常 / x2 / x4 / x6 / x8 / x10 / x100）し、洛陽ランタン宝珠とルティエ雪夜祭ギフトを個別にチェック選択できるようにしました。"],
+        ],
+      },
       {
         ver: "v1.41",
         date: "2026-12-18",
@@ -3351,6 +3385,8 @@
     const t3JewelEl = document.getElementById("ro-tb-t3-jewel");
     const louyangEl = document.getElementById("ro-tb-louyang");
     const louyang100El = document.getElementById("ro-tb-louyang-100");
+    const fragLouyangEl = document.getElementById("ro-tb-frag-louyang");
+    const fragXmasEl = document.getElementById("ro-tb-frag-xmas");
     const ms008El = document.getElementById("ro-tb-ms008");
     const fabIconOnlyEl = document.getElementById("ro-tb-fab-icon-only");
     const showStatsEl = document.getElementById("ro-tb-show-stats");
@@ -3404,6 +3440,8 @@
       louyangEl.checked = state.louyangOnline;
       louyang100El.checked = state.louyangSnake100;
       louyang100El.disabled = !state.louyangOnline;
+      if (fragLouyangEl) fragLouyangEl.checked = state.fragEventLouyang;
+      if (fragXmasEl) fragXmasEl.checked = state.fragEventXmas;
       ms008El.checked = state.ms008Reward;
       fabIconOnlyEl.checked = state.fabIconOnly;
       showStatsEl.checked = state.showCombatStats;
@@ -3478,7 +3516,7 @@
       bossDropGrid.appendChild(b);
     }
 
-    for (const fm of [1, 2, 4, 6, 8, 10]) {
+    for (const fm of [1, 2, 4, 6, 8, 10, 100]) {
       const b = document.createElement("button");
       b.type = "button";
       b.className = "ro-tb-btn";
@@ -3602,6 +3640,8 @@
     t3JewelEl.onchange = () => { state.t3Jewel = t3JewelEl.checked; saveState(); refreshUI(); };
     louyangEl.onchange = () => { state.louyangOnline = louyangEl.checked; saveState(); refreshUI(); };
     louyang100El.onchange = () => { state.louyangSnake100 = louyang100El.checked; saveState(); refreshUI(); };
+    if (fragLouyangEl) fragLouyangEl.onchange = () => { state.fragEventLouyang = fragLouyangEl.checked; saveState(); refreshUI(); };
+    if (fragXmasEl) fragXmasEl.onchange = () => { state.fragEventXmas = fragXmasEl.checked; saveState(); refreshUI(); };
     ms008El.onchange = () => { state.ms008Reward = ms008El.checked; saveState(); refreshUI(); };
     fabIconOnlyEl.onchange = () => { state.fabIconOnly = fabIconOnlyEl.checked; saveState(); refreshUI(); };
     showStatsEl.onchange = () => { state.showCombatStats = showStatsEl.checked; saveState(); refreshUI(); };
@@ -4085,7 +4125,11 @@
         );
       }
       const fragLabel = fragGrid.previousElementSibling;
-      if (fragLabel) fragLabel.textContent = tl("↳ 燈籠節寶珠掉落倍率：", "↳ Lantern Ball Drop Mult:", "↳ ランタン宝珠ドロップ倍率:");
+      if (fragLabel) fragLabel.textContent = tl("↳ 活動掉落倍率：", "↳ Event Drop Mult:", "↳ イベントドロップ倍率:");
+      const fragLouyangLbl = document.getElementById("ro-tb-frag-louyang-lbl");
+      if (fragLouyangLbl) fragLouyangLbl.textContent = tl("洛陽燈籠節寶珠", "Luoyang Lantern Balls", "洛陽ランタン宝珠");
+      const fragXmasLbl = document.getElementById("ro-tb-frag-xmas-lbl");
+      if (fragXmasLbl) fragXmasLbl.textContent = tl("薑餅城雪夜祭禮物", "Lutie Snow Festival Gifts", "ルティエ雪夜祭ギフト");
       const cardCapLabel = cardCapGrid.previousElementSibling;
       if (cardCapLabel) cardCapLabel.textContent = tl("↳ 每種卡片單場上限：", "↳ Per-Card Limit / Run:", "↳ カード種類別上限/戦:");
       const posLabel = posGrid.previousElementSibling;
