@@ -35,3 +35,4 @@
 | `PLG-009` | `plugin` | 批量精煉「跳過動畫」延遲存檔與跳過逐行 DOM 排版（真正秒算完成） | `1.0` | `2026-12-18 13:46` | `done` | `specs/plugin/batch-refine-fast-skip.md` |
 | `PLG-010` | `plugin` | 修正批量精煉跳過動畫仍重讀 localStorage（`st`/`Pt`）導致卡頓與存檔遺失 | `1.0` | `2026-12-18 14:13` | `done` | `specs/plugin/batch-refine-memory-session.md` |
 | `PLG-011` | `plugin` | 強化版衝裝視窗支援缺礦自動用卡普拉點數補買與快捷大量購礦（+100/+1000） | `1.0` | `2026-12-18 14:42` | `done` | `specs/plugin/smith-auto-buy-ore.md` |
+| `PLG-012` | `plugin` | 薑餅城雪夜祭扭蛋禮物掉落倍率（x1–x10，不改主程式） | `1.0` | `2026-12-19 22:43` | `ready` | `specs/plugin/xmas-gift-multiplier.md` |
