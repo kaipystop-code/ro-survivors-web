@@ -349,7 +349,8 @@
       } catch {}
     }
     try {
-      const raw = localStorage.getItem(ACCOUNT_KEY);
+      const ps = gameAccountApi?.getProgressStorage?.();
+      const raw = ps && typeof ps.getItem === "function" ? ps.getItem(ACCOUNT_KEY) : localStorage.getItem(ACCOUNT_KEY);
       const doc = raw ? JSON.parse(raw) : {};
       if (!doc || typeof doc !== "object") return { inventory: [], cards: {}, kafra: 0, materials: {}, unlocks: [], jewels: {} };
       doc.inventory = Array.isArray(doc.inventory) ? doc.inventory : [];
@@ -371,7 +372,10 @@
       } catch {}
     }
     try {
-      localStorage.setItem(ACCOUNT_KEY, JSON.stringify(doc));
+      const ps = gameAccountApi?.getProgressStorage?.();
+      const raw = JSON.stringify(doc);
+      if (ps && typeof ps.setItem === "function") ps.setItem(ACCOUNT_KEY, raw);
+      else localStorage.setItem(ACCOUNT_KEY, raw);
     } catch {}
   }
 
@@ -2359,7 +2363,133 @@
     render();
   }
 
-  function collectGameSaves() {
+  const IDB_DB_NAME = "ro-survivors.progress.v1";
+  const IDB_STORE_NAME = "progress";
+
+  function prefixOfProgressKey(key) {
+    if (!key || typeof key !== "string") return null;
+    const colon = key.lastIndexOf(":");
+    const prefix = colon >= 0 ? key.slice(0, colon + 1) : "";
+    if (prefix && (!prefix.startsWith("ro-survivors.slot.v1:") || !/^(?:guest|[^:]+:[^:]+):$/.test(prefix.slice(21)))) {
+      return null;
+    }
+    const base = key.slice(prefix.length);
+    const valid = base === "ro-survivors.mail.v1" ||
+      /^ro-survivors\.(?:(?:characters|account|pets|achievements|cosmetics)\.v1|(?:run|stages-seen)\.v1\.[\w-]{1,40})$/.test(base);
+    return valid ? prefix : null;
+  }
+
+  function isProgressSaveKey(key) {
+    return prefixOfProgressKey(key) !== null;
+  }
+
+  function openProgressDb() {
+    return new Promise((resolve, reject) => {
+      if (typeof indexedDB === "undefined") return resolve(null);
+      const req = indexedDB.open(IDB_DB_NAME, 1);
+      req.onerror = () => resolve(null);
+      req.onblocked = () => resolve(null);
+      req.onupgradeneeded = () => {
+        if (!req.result.objectStoreNames.contains(IDB_STORE_NAME)) {
+          req.result.createObjectStore(IDB_STORE_NAME);
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+    });
+  }
+
+  async function readAllIdbProgress() {
+    const out = {};
+    try {
+      const ps = gameAccountApi?.getProgressStorage?.();
+      if (ps && typeof ps.keys === "function" && typeof ps.getItem === "function") {
+        for (const k of ps.keys()) {
+          const v = ps.getItem(k);
+          if (typeof v === "string") out[k] = v;
+        }
+        return out;
+      }
+      const db = await openProgressDb();
+      if (!db) return out;
+      try {
+        await new Promise((resolve, reject) => {
+          const tx = db.transaction(IDB_STORE_NAME, "readonly");
+          const store = tx.objectStore(IDB_STORE_NAME);
+          const keysReq = store.getAllKeys();
+          const valsReq = store.getAll();
+          tx.oncomplete = () => {
+            const ks = keysReq.result || [];
+            const vs = valsReq.result || [];
+            for (let i = 0; i < ks.length; i++) {
+              if (typeof ks[i] === "string" && typeof vs[i] === "string" && isProgressSaveKey(ks[i])) {
+                out[ks[i]] = vs[i];
+              }
+            }
+            resolve();
+          };
+          tx.onerror = () => resolve();
+          tx.onabort = () => resolve();
+        });
+      } finally {
+        db.close();
+      }
+    } catch {}
+    return out;
+  }
+
+  async function writeIdbProgress(changes) {
+    if (!changes || changes.size === 0) return;
+    const ps = gameAccountApi?.getProgressStorage?.();
+    if (ps && typeof ps.replace === "function") {
+      await ps.replace(changes, () => true);
+      return;
+    }
+    if (ps && ps === localStorage) {
+      for (const [k, v] of changes) {
+        if (v === null) localStorage.removeItem(k);
+        else localStorage.setItem(k, v);
+      }
+      return;
+    }
+    const db = await openProgressDb();
+    if (!db) {
+      for (const [k, v] of changes) {
+        if (v === null) localStorage.removeItem(k);
+        else localStorage.setItem(k, v);
+      }
+      return;
+    }
+    try {
+      const prefixes = new Set();
+      for (const k of changes.keys()) {
+        const p = prefixOfProgressKey(k);
+        if (p !== null) prefixes.add(p);
+      }
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction(IDB_STORE_NAME, "readwrite");
+        const store = tx.objectStore(IDB_STORE_NAME);
+        for (const prefix of prefixes) {
+          const verReq = store.get(prefix);
+          verReq.onsuccess = () => {
+            const nextVer = (Number(verReq.result) || 0) + 1;
+            for (const [k, v] of changes) {
+              if (prefixOfProgressKey(k) !== prefix) continue;
+              if (v === null) store.delete(k);
+              else store.put(v, k);
+            }
+            store.put(nextVer, prefix);
+          };
+        }
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error || new Error("IndexedDB write failed"));
+        tx.onabort = () => reject(tx.error || new Error("IndexedDB write aborted"));
+      });
+    } finally {
+      db.close();
+    }
+  }
+
+  async function collectGameSaves() {
     const data = {};
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
@@ -2369,6 +2499,10 @@
         data[k] = localStorage.getItem(k);
       }
     }
+    const idbData = await readAllIdbProgress();
+    for (const [k, v] of Object.entries(idbData)) {
+      data[k] = v;
+    }
     return {
       format: "ro-survivors-save-v1",
       exportedAt: new Date().toISOString(),
@@ -2377,7 +2511,7 @@
     };
   }
 
-  function applyImportedSave(payload) {
+  async function applyImportedSave(payload) {
     if (!payload || payload.format !== "ro-survivors-save-v1" || typeof payload.keys !== "object" || !payload.keys) {
       throw new Error("存檔格式不正確，請確認是否為本工具匯出的存檔。");
     }
@@ -2385,18 +2519,29 @@
     if (entries.length === 0) {
       throw new Error("存檔內容為空，無法匯入。");
     }
+    const progressChanges = new Map();
+    const existingIdb = await readAllIdbProgress();
+    for (const k of Object.keys(existingIdb)) {
+      progressChanges.set(k, null);
+    }
     const toRemove = [];
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
-      if (k && k !== STORAGE_KEY && k.startsWith("ro-survivors")) {
+      if (k && k !== STORAGE_KEY && k !== "ro-survivors.slot.v1:indexeddb" && k.startsWith("ro-survivors")) {
         toRemove.push(k);
       }
     }
     for (const k of toRemove) localStorage.removeItem(k);
     for (const [k, v] of entries) {
-      if (k.startsWith("ro-survivors") && k !== STORAGE_KEY && typeof v === "string") {
+      if (!k.startsWith("ro-survivors") || k === STORAGE_KEY || typeof v !== "string") continue;
+      if (isProgressSaveKey(k)) {
+        progressChanges.set(k, v);
+      } else {
         localStorage.setItem(k, v);
       }
+    }
+    if (progressChanges.size > 0) {
+      await writeIdbProgress(progressChanges);
     }
   }
 
@@ -2730,7 +2875,7 @@
     modal.innerHTML = `
       <div id="ro-tb-panel">
         <div class="ro-tb-head">
-          <div class="ro-tb-title">⚙️ 單機外掛工具箱 v1.42</div>
+          <div class="ro-tb-title">⚙️ 單機外掛工具箱 v1.43</div>
           <button class="ro-tb-close" id="ro-tb-close" type="button">✕</button>
         </div>
 
@@ -2964,6 +3109,13 @@
     document.body.appendChild(modal);
 
     const TOOLBOX_CHANGELOG = [
+      {
+        ver: "v1.43",
+        date: "2026-12-22",
+        items: [
+          ["修正", "適配 2.5.0 IndexedDB 本機存檔遷移：本機匯出／匯入、存檔碼、GitHub Gist 雲端同步與 `readAccount`/`writeAccount`（雪夜祭禮物倍率等）皆已完整讀寫 IndexedDB 進度，iOS 備份不再漏掉遊戲存檔。", "Adapted PLG-SAVE (local export/import, save codes, GitHub Gist sync) and readAccount/writeAccount to 2.5.0 IndexedDB storage so iOS/browser progress is fully backed up and restored.", "2.5.0のIndexedDB保存移行に対応し、エクスポート／インポート・クラウド同期およびアカウント読み書きがIndexedDBの進行データを完全に扱うように修正しました。"],
+        ],
+      },
       {
         ver: "v1.42",
         date: "2026-12-19",
@@ -3702,9 +3854,9 @@
       showMsg("已恢復為 100% 原版倍速、掉率與單機預設規則。");
     };
 
-    document.getElementById("ro-tb-dl").onclick = () => {
+    document.getElementById("ro-tb-dl").onclick = async () => {
       try {
-        const saveObj = collectGameSaves();
+        const saveObj = await collectGameSaves();
         const blob = new Blob([JSON.stringify(saveObj, null, 2)], { type: "application/json" });
         const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
@@ -3731,7 +3883,7 @@
           fileEl.value = "";
           return;
         }
-        applyImportedSave(parsed);
+        await applyImportedSave(parsed);
         location.reload();
       } catch (err) {
         showMsg("匯入失敗：" + err.message, true);
@@ -3742,7 +3894,7 @@
 
     document.getElementById("ro-tb-copy").onclick = async () => {
       try {
-        const code = encodeSaveCode(collectGameSaves());
+        const code = encodeSaveCode(await collectGameSaves());
         codeEl.value = code;
         if (navigator.clipboard?.writeText) {
           await navigator.clipboard.writeText(code);
@@ -3756,14 +3908,14 @@
       }
     };
 
-    document.getElementById("ro-tb-paste").onclick = () => {
+    document.getElementById("ro-tb-paste").onclick = async () => {
       try {
         const parsed = decodeSaveCode(codeEl.value);
         const count = parsed?.keys ? Object.keys(parsed.keys).length : 0;
         if (!confirm(`確定要載入這組存檔碼嗎？（共 ${count} 筆資料，將覆蓋目前瀏覽器的進度並重新整理頁面）`)) {
           return;
         }
-        applyImportedSave(parsed);
+        await applyImportedSave(parsed);
         location.reload();
       } catch (err) {
         showMsg("存檔碼無效：" + err.message, true);
@@ -3861,7 +4013,11 @@
 
     function hasNonEmptySave(saveObj) {
       const keys = saveObj && saveObj.keys ? saveObj.keys : {};
-      const acctRaw = keys[ACCOUNT_KEY];
+      let acctRaw = keys[ACCOUNT_KEY];
+      if (!acctRaw) {
+        const slotAcctKey = Object.keys(keys).find((k) => k.endsWith(`:${ACCOUNT_KEY}`));
+        if (slotAcctKey) acctRaw = keys[slotAcctKey];
+      }
       if (!acctRaw) return Object.keys(keys).length > 0;
       try {
         const acct = JSON.parse(acctRaw);
@@ -3884,7 +4040,7 @@
       if (cloudSyncBusy) return;
       if (isAuto && Date.now() < cloudRateLimitUntil) return;
       if (isAuto && Date.now() - lastAutoSyncMs < AUTO_SYNC_COOLDOWN_MS) return;
-      const saveObj = collectGameSaves();
+      const saveObj = await collectGameSaves();
       const keyCount = Object.keys(saveObj.keys).length;
       if (keyCount === 0) {
         if (!isAuto) showCloudMsg("目前沒有可備份的本地存檔。", true);
@@ -3974,7 +4130,7 @@
           showCloudMsg("已取消還原。");
           return;
         }
-        applyImportedSave(parsed);
+        await applyImportedSave(parsed);
         location.reload();
       } catch (err) {
         showCloudMsg("雲端還原失敗：" + err.message, true);
@@ -4020,28 +4176,33 @@
       showCloudMsg(cloudCfg.autoSync ? "已開啟自動雲端同步。" : "已關閉自動雲端同步。");
     };
 
-    // Debounced auto-sync when ro-survivors* localStorage changes
+    // Debounced auto-sync when ro-survivors* (localStorage + IndexedDB) changes
     let lastSaveSnapshot = "";
-    function snapshotGameSaves() {
+    async function snapshotGameSaves() {
       try {
-        const parts = [];
+        const merged = {};
         for (let i = 0; i < localStorage.length; i++) {
           const k = localStorage.key(i);
           if (k && k !== STORAGE_KEY && k !== CLOUD_KEY && k !== "ro-survivors.autoplay.v1" && k.startsWith("ro-survivors")) {
-            parts.push(k + "=" + (localStorage.getItem(k) || ""));
+            merged[k] = localStorage.getItem(k) || "";
           }
         }
+        const idbData = await readAllIdbProgress();
+        for (const [k, v] of Object.entries(idbData)) {
+          merged[k] = v;
+        }
+        const parts = Object.entries(merged).map(([k, v]) => `${k}=${v}`);
         parts.sort();
         return parts.join("|");
       } catch {
         return "";
       }
     }
-    lastSaveSnapshot = snapshotGameSaves();
+    void snapshotGameSaves().then((s) => { if (!lastSaveSnapshot) lastSaveSnapshot = s; });
     let autoSyncTimer = null;
-    setInterval(() => {
+    setInterval(async () => {
       if (!cloudCfg.autoSync || !cloudCfg.token) return;
-      const cur = snapshotGameSaves();
+      const cur = await snapshotGameSaves();
       if (cur && cur !== lastSaveSnapshot) {
         lastSaveSnapshot = cur;
         if (Date.now() < cloudRateLimitUntil) return;

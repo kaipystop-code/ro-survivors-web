@@ -36,4 +36,4 @@
 | `PLG-010` | `plugin` | 修正批量精煉跳過動畫仍重讀 localStorage（`st`/`Pt`）導致卡頓與存檔遺失 | `1.0` | `2026-12-18 14:13` | `done` | `specs/plugin/batch-refine-memory-session.md` |
 | `PLG-011` | `plugin` | 強化版衝裝視窗支援缺礦自動用卡普拉點數補買與快捷大量購礦（+100/+1000） | `1.0` | `2026-12-18 14:42` | `done` | `specs/plugin/smith-auto-buy-ore.md` |
 | `PLG-012` | `plugin` | 節慶活動掉落倍率整合（洛陽寶珠／雪夜祭禮物勾選，原版/x2/x4/x6/x8/x10/x100） | `1.1` | `2026-12-19 22:50` | `done` | `specs/plugin/xmas-gift-multiplier.md` |
-| `PLG-013` | `plugin` | 適配 2.5.0 IndexedDB 存檔遷移（`PLG-SAVE` 備份還原與 `readAccount`/`writeAccount`） | `1.0` | `2026-12-22 00:01` | `ready` | `specs/plugin/indexeddb-save-and-account-bridge.md` |
+| `PLG-013` | `plugin` | 適配 2.5.0 IndexedDB 存檔遷移（`PLG-SAVE` 備份還原與 `readAccount`/`writeAccount`） | `1.0` | `2026-12-22 00:21` | `done` | `specs/plugin/indexeddb-save-and-account-bridge.md` |

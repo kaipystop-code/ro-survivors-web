@@ -2,9 +2,9 @@
 id: PLG-013
 module: plugin
 version: 1.0
-status: ready
+status: done
 created: 2026-12-22 00:01
-updated: 2026-12-22 00:01
+updated: 2026-12-22 00:21
 depends_on: [PLG-012]
 related_features: [PLG-SAVE, PLG-BATTLE, BRIDGE-TOOLBOX, INFRA-SW]
 ---
