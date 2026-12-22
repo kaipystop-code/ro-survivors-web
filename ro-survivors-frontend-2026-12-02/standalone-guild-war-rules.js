@@ -1,3 +1,4 @@
+import {knightsHpFactor} from "./standalone-glast-heim.js";
 import {towerSkillSelection} from "./standalone-tower-skills.js";
 import {WAR_JOBS,WAR_CARDS,WAR_ACTIONS,WAR_MONSTERS,WAR_VISUALS,WAR_WEAPONS,WAR_DEFENSE,WAR_TALENTS} from "./standalone-guild-war-catalog.js";
 export {WAR_JOBS,WAR_CARDS,WAR_ACTIONS,WAR_MONSTERS,WAR_WEAPONS,WAR_TALENTS};
@@ -10,7 +11,7 @@ export const WAR_MAP = "prt_throne";
 export const CELL = 32;
 export const CENTER = Object.freeze({id:0,x:70*CELL,y:50*CELL});
 export const HALL = Object.freeze({x0:50*CELL,x1:90*CELL-1,y0:15*CELL,y1:100*CELL-1});
-export const WAR_PROTOCOL = 10;
+export const WAR_PROTOCOL = 11;
 // Siege stats are independent of expedition difficulty and the shared loot pool.
 export const WAR_GUARDIANS = Object.freeze({
   orc_hero:{name:"獸人英雄",hp:48000,damage:75,speed:96},
@@ -99,7 +100,9 @@ export function warAppearance(job, look, {weapon:weaponIndex,offhand}) {
   if(offhand!==undefined){
     equip.weapon=issued.id;
     equip.offhand=WAR_WEAPONS[offhand].id;
-  }else if(!issued.twoHanded)equip.shield=WAR_VISUALS.shield.includes(source.shield) ? source.shield : 2101;
+  }else if(!issued.twoHanded && look.hideShield!==true){
+    equip.shield=WAR_VISUALS.shield.includes(source.shield) ? source.shield : 2101;
+  }
   for(const slot of ["headTop","headMid","headLow"]) {
     if(WAR_VISUALS.headgear.includes(source[slot]))equip[slot]=source[slot];
   }
@@ -277,7 +280,7 @@ export function warStats(job,build) {
     const hp=WAR_TALENTS[id].hp?.[rank-1];
     if(hp)add({maxHp:hp[0],maxHpPct:hp[1]});
   }
-  const mhp=Math.round((1000+(s.maxHp??0)+12*(s.vit??0))*(1+(s.maxHpPct??0)+(s.alarmHp??0)));
+  const mhp=Math.round((1000+(s.maxHp??0)+12*(s.vit??0))*(1+(s.maxHpPct??0)+(s.alarmHp??0))*knightsHpFactor(s));
   return {...s,mhp,attack:100+(s.power??0)+2*(s.str??0)+2*(s.dex??0),
     speed:180*(1+(s.speedMult??0)+.01*(s.agi??0)),magic:1+(s.matk??0)/100+(s.timeholderMatk??0)+.02*(s.int??0),
     haste:1+(s.haste??0)+.01*(s.agi??0)};
