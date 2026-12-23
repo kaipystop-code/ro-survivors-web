@@ -52,8 +52,8 @@
     "id": "H12_BOSS_GEAR_CAP",
     "desc": "Boss gear drop hook (adapted to upstream 1.7.0 lootRolls loop)",
     "marker": "window.__roToolbox?.canDropBossGear",
-    "find": "const rolls=this.localStageLoot&&f?Math.max(1,e.def.lootRolls??1):1;\n    this.dropEnemyGear(e,m,i,rolls);",
-    "replace": "const rolls=this.localStageLoot&&f?Math.max(1,e.def.lootRolls??1):1;\n    if(!f||!window.__roToolbox?.canDropBossGear||window.__roToolbox.canDropBossGear(this,e))this.dropEnemyGear(e,m,i,rolls);"
+    "find": "const rolls=this.localStageLoot&&f?Math.max(1,e.def.lootRolls??1)+(this.raid?.scale?.rolls??0):1;\n    this.dropEnemyGear(e,m,i,rolls);",
+    "replace": "const rolls=this.localStageLoot&&f?Math.max(1,e.def.lootRolls??1)+(this.raid?.scale?.rolls??0):1;\n    if(!f||!window.__roToolbox?.canDropBossGear||window.__roToolbox.canDropBossGear(this,e))this.dropEnemyGear(e,m,i,rolls);"
   },
   {
     "id": "H13_BALL_PICKUP",
@@ -94,8 +94,8 @@
     "id": "H20_TICK_AND_SPEED",
     "desc": "Frame tick hook for toolbox HUD, autoplay loop, pause, and speed multiplier",
     "marker": "window.__roToolbox?.tickStats",
-    "find": "Ko?Ko.frame(u.deltaMS/1e3):!er&&(Ot||!W.world3d.loading)&&(tr>0&&W.endless?W.advance(u.deltaMS/1e3*lW(W)):W.advance(u.deltaMS/1e3,qc)),NV(W),Ot==null||Ot.update(u.deltaMS/1e3);",
-    "replace": "Ko?Ko.frame(u.deltaMS/1e3):!er&&(Ot||!W.world3d.loading)&&(window.__roToolbox?.tickStats?.(W),window.__roAutoplay?.onTick?.(W),window.__roAutoplay?.isPaused?.()?W.advance(0):tr>0&&W.endless?W.advance(u.deltaMS/1e3*(window.__roToolbox?.getSpeed?window.__roToolbox.getSpeed(lW(W),W):lW(W))):W.advance(u.deltaMS/1e3,window.__roToolbox?.getSpeed?window.__roToolbox.getSpeed(qc,W):qc)),NV(W),Ot==null||Ot.update(u.deltaMS/1e3);"
+    "find": "Ko?Ko.frame(u.deltaMS/1e3):!er&&!W.wbRun?.arena?.holding()&&(Ot||!W.world3d.loading)&&(tr>0&&W.endless?W.advance(u.deltaMS/1e3*lW(W)):W.advance(u.deltaMS/1e3,qc)),NV(W),Ot==null||Ot.update(u.deltaMS/1e3);",
+    "replace": "Ko?Ko.frame(u.deltaMS/1e3):!er&&!W.wbRun?.arena?.holding()&&(Ot||!W.world3d.loading)&&(window.__roToolbox?.tickStats?.(W),window.__roAutoplay?.onTick?.(W),window.__roAutoplay?.isPaused?.()?W.advance(0):tr>0&&W.endless?W.advance(u.deltaMS/1e3*(window.__roToolbox?.getSpeed?window.__roToolbox.getSpeed(lW(W),W):lW(W))):W.advance(u.deltaMS/1e3,window.__roToolbox?.getSpeed?window.__roToolbox.getSpeed(qc,W):qc)),NV(W),Ot==null||Ot.update(u.deltaMS/1e3);"
   },
   {
     "id": "H21_SMITH_AND_ENCHANTER",
