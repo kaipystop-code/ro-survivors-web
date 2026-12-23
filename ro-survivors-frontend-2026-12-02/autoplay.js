@@ -2004,6 +2004,7 @@
     },
     onRunEnd(info) {
       handleRunEnd(info);
+      window.__roToolbox?.onRunEnd?.(info);
     },
     getState() {
       return { ...state };

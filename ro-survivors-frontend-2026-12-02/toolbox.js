@@ -20,6 +20,7 @@
     louyangSnake100: false,
     ms008Reward: false,
     ms008Count: 0,
+    mayaCardRate: 0,
     festivalBalls: [0, 0, 0],
     festivalIncense: 0,
     fabPos: "br",
@@ -123,6 +124,7 @@
         louyangSnake100: Boolean(p.louyangSnake100),
         ms008Reward: Boolean(p.ms008Reward),
         ms008Count: Number.isFinite(p.ms008Count) ? Math.max(0, Math.min(99, Math.floor(p.ms008Count))) : 0,
+        mayaCardRate: [0, 0.25, 0.5, 1].includes(Number(p.mayaCardRate)) ? Number(p.mayaCardRate) : 0,
         festivalBalls:
           Array.isArray(p.festivalBalls) && p.festivalBalls.length === 3
             ? p.festivalBalls.map((n) => Math.max(0, Math.floor(Number(n) || 0)))
@@ -619,6 +621,26 @@
       doc.cards["4147"] = (doc.cards["4147"] || 0) + 1;
       writeAccount(doc);
       return "sent";
+    },
+    onRunEnd(info) {
+      try {
+        const rate = Number(state.mayaCardRate) || 0;
+        if (!(rate > 0)) return;
+        if (!info || info.isWorldBoss !== true || info.win !== true || info.abandoned) return;
+        const alreadyGot = Array.isArray(info.cardItems) && info.cardItems.some((c) => Number(c?.id ?? c) === 4146);
+        if (alreadyGot) return;
+        if (rate >= 1 || Math.random() < rate) {
+          const doc = readAccount();
+          doc.cards["4146"] = (Number(doc.cards["4146"]) || 0) + 1;
+          writeAccount(doc);
+          console.log("[toolbox] 🃏 世界王勝利已補發蟻后卡片 (4146) ×1");
+          const toast = document.createElement("div");
+          toast.style.cssText = "position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:2147483647;background:rgba(16,24,42,0.94);color:#ffe39b;border:1px solid #ffcf6e;border-radius:10px;padding:8px 14px;font-size:13px;font-weight:700;box-shadow:0 4px 16px rgba(0,0,0,0.5);pointer-events:none;";
+          toast.textContent = tl("🃏 已補發蟻后卡片 (4146) ×1！", "🃏 Granted Maya Card (4146) ×1!", "🃏 マヤーカード (4146) ×1 を付与しました！");
+          document.body?.appendChild(toast);
+          setTimeout(() => toast.remove(), 3500);
+        }
+      } catch {}
     },
     tickStats(game) {
       if (game && typeof game.advance === "function" && !game._roTbAdvWrapped) {
@@ -2875,7 +2897,7 @@
     modal.innerHTML = `
       <div id="ro-tb-panel">
         <div class="ro-tb-head">
-          <div class="ro-tb-title">⚙️ 單機外掛工具箱 v1.43</div>
+          <div class="ro-tb-title">⚙️ 單機外掛工具箱 v1.44</div>
           <button class="ro-tb-close" id="ro-tb-close" type="button">✕</button>
         </div>
 
@@ -2959,6 +2981,10 @@
             <input type="checkbox" id="ro-tb-ms008" />
             <span><b>特殊挑戰（Ms008）過關發放獎勵</b>（直接獲得巴風特卡片 4147，上限 99 次；已領 <b id="ro-tb-ms008-cnt">0</b>/99）</span>
           </label>
+          <div class="ro-tb-row" style="margin:6px 0 4px;">
+            <span id="ro-tb-maya-lbl">世界王蟻后卡 (4146) 補掉機率：</span>
+            <div class="ro-tb-grid" id="ro-tb-maya-grid"></div>
+          </div>
         </div>
 
         <div class="ro-tb-sec" data-tab="display">
@@ -3109,6 +3135,13 @@
     document.body.appendChild(modal);
 
     const TOOLBOX_CHANGELOG = [
+      {
+        ver: "v1.44",
+        date: "2026-12-23",
+        items: [
+          ["新增", "線上版機制還原新增「世界王蟻后卡 (4146) 補掉機率」（原版 / 25% / 50% / 100%），打贏蟻后且原版未抽中時自動補發寫入帳號卡片庫。", "Added 'World Boss Maya Card (4146) Boost' (Default / 25% / 50% / 100%) to grant Maya Card on Ant Nest victory if not rolled natively.", "ワールドボス「マヤーカード (4146)」追加ドロップ率（通常 / 25% / 50% / 100%）を追加し、勝利時に未獲得なら自動付与するようにしました。"],
+        ],
+      },
       {
         ver: "v1.43",
         date: "2026-12-22",
@@ -3526,6 +3559,7 @@
     const dropGrid = document.getElementById("ro-tb-drop-grid");
     const bossDropGrid = document.getElementById("ro-tb-boss-drop-grid");
     const fragGrid = document.getElementById("ro-tb-frag-grid");
+    const mayaGrid = document.getElementById("ro-tb-maya-grid");
     const cardCapGrid = document.getElementById("ro-tb-cardcap-grid");
     const posGrid = document.getElementById("ro-tb-pos-grid");
     const iconGrid = document.getElementById("ro-tb-icon-grid");
@@ -3634,6 +3668,11 @@
       for (const btn of fragGrid.querySelectorAll("button")) {
         btn.classList.toggle("active", state.fragMult === Number(btn.dataset.val));
       }
+      if (mayaGrid) {
+        for (const btn of mayaGrid.querySelectorAll("button")) {
+          btn.classList.toggle("active", Number(state.mayaCardRate) === Number(btn.dataset.val));
+        }
+      }
       for (const btn of cardCapGrid.querySelectorAll("button")) {
         btn.classList.toggle("active", state.cardCapPerId === Number(btn.dataset.val));
         btn.disabled = !state.onlineCap;
@@ -3682,6 +3721,24 @@
         refreshUI();
       };
       fragGrid.appendChild(b);
+    }
+
+    if (mayaGrid) {
+      for (const mr of [0, 0.25, 0.5, 1]) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "ro-tb-btn";
+        b.style.padding = "4px 7px";
+        b.style.fontSize = "11px";
+        b.dataset.val = String(mr);
+        b.textContent = mr === 0 ? "原版" : `${Math.round(mr * 100)}%`;
+        b.onclick = () => {
+          state.mayaCardRate = mr;
+          saveState();
+          refreshUI();
+        };
+        mayaGrid.appendChild(b);
+      }
     }
 
     for (const cc of [1, 2, 3, 4, 5, 6, 7, 8, 9]) {
@@ -4309,6 +4366,13 @@
       }
       for (const b of fragGrid.querySelectorAll("button")) {
         if (b.dataset.val === "1") b.textContent = tl("原版", "Default", "通常");
+      }
+      const mayaLbl = document.getElementById("ro-tb-maya-lbl");
+      if (mayaLbl) mayaLbl.textContent = tl("世界王蟻后卡 (4146) 補掉機率：", "World Boss Maya Card (4146) Boost:", "マヤーカード (4146) 追加ドロップ率:");
+      if (mayaGrid) {
+        for (const b of mayaGrid.querySelectorAll("button")) {
+          if (b.dataset.val === "0") b.textContent = tl("原版", "Default", "通常");
+        }
       }
       const posNames = {
         tr: ["右上", "Top-R", "右上"],

@@ -2,9 +2,9 @@
 id: PLG-014
 module: plugin
 version: 1.0
-status: ready
+status: done
 created: 2026-12-23 12:15
-updated: 2026-12-23 12:15
+updated: 2026-12-23 12:38
 ---
 
 # PLG-014：世界王蟻后卡片（4146）外掛補掉／機率提升（不改主檔）
