@@ -444,6 +444,79 @@
   const FRAG_IDS = [22682, 6481, 11723];
   const INCENSE_COST = [20, 10, 5];
 
+  const CHEST_PRESET_CATALOG = {
+    potion: [
+      { id: "p_regen", zh: "再生藥水", en: "Regen Potion", ja: "再生ポーション", range: [1, 5], unit: true },
+      { id: "p_cd", zh: "冷卻藥水", en: "CDR Potion", ja: "CT短縮ポーション", range: [0.06, 0.15], unit: false },
+      { id: "p_hp", zh: "生命藥水", en: "HP Potion", ja: "HPポーション", range: [0.1, 0.2], unit: false },
+      { id: "p_armor", zh: "裝甲藥水", en: "Armor Potion", ja: "装甲ポーション", range: [1, 5], unit: true },
+      { id: "p_area", zh: "範圍藥水", en: "Area Potion", ja: "範囲ポーション", range: [0.18, 0.4], unit: false },
+      { id: "p_pickup", zh: "拾取藥水", en: "Pickup Potion", ja: "拾得ポーション", range: [1, 5], unit: true },
+      { id: "p_greed", zh: "貪婪藥水", en: "Greed Potion", ja: "強欲ポーション", range: [0.1, 0.2], unit: false },
+      { id: "p_discovery", zh: "尋寶藥水", en: "Discovery Potion", ja: "発見ポーション", range: [0.1, 0.2], unit: false },
+      { id: "p_speed", zh: "速度藥水", en: "Speed Potion", ja: "速度ポーション", range: [0.1, 0.2], unit: false },
+      { id: "p_cast", zh: "詠唱藥水", en: "Cast Potion", ja: "詠唱ポーション", range: [0.06, 0.15], unit: false },
+      { id: "p_reach", zh: "距離藥水", en: "Reach Potion", ja: "射程ポーション", range: [0.06, 0.15], unit: false },
+      { id: "p_dmg", zh: "傷害藥水", en: "Damage Potion", ja: "ダメポーション", range: [0.1, 0.2], unit: false },
+    ],
+    elixir: [
+      { id: "e_crit", zh: "暴擊靈藥", en: "Crit Elixir", ja: "クリ霊薬", range: [0.18, 0.4], unit: false },
+      { id: "e_dmg", zh: "傷害靈藥", en: "Damage Elixir", ja: "ダメ霊薬", range: [0.1, 0.2], unit: false },
+      { id: "e_hp", zh: "生命靈藥", en: "HP Elixir", ja: "HP霊薬", range: [0.1, 0.2], unit: false },
+      { id: "e_critdmg", zh: "暴傷靈藥", en: "Crit DMG Elixir", ja: "クリダメ霊薬", range: [0.18, 0.4], unit: false },
+      { id: "e_surprise", zh: "驚喜靈藥", en: "Surprise Elixir", ja: "驚き霊薬", range: [0.1, 0.2], unit: false },
+      { id: "e_dot", zh: "持續傷害靈藥", en: "DoT Elixir", ja: "継続ダメ霊薬", range: [0.1, 0.2], unit: false },
+      { id: "e_dodge", zh: "迴避靈藥", en: "Flee Elixir", ja: "回避霊薬", range: [0.01, 0.05], unit: false },
+      { id: "e_cast", zh: "詠唱靈藥", en: "Cast Elixir", ja: "詠唱霊薬", range: [0.06, 0.15], unit: false },
+      { id: "e_area", zh: "範圍靈藥", en: "Area Elixir", ja: "範囲霊薬", range: [0.1, 0.2], unit: false },
+      { id: "e_armor", zh: "裝甲靈藥", en: "Armor Elixir", ja: "装甲霊薬", range: [15, 30], unit: true },
+    ],
+    blessing: [
+      { id: "b_dmg", zh: "傷害祝福", en: "Damage Blessing", ja: "ダメ祝福", range: [0.18, 0.4], unit: false },
+      { id: "b_regen", zh: "再生祝福", en: "Regen Blessing", ja: "再生祝福", range: [0.18, 0.4], unit: false },
+      { id: "b_cd", zh: "冷卻祝福", en: "CDR Blessing", ja: "CT短縮祝福", range: [0.04, 0.1], unit: false },
+      { id: "b_lifesteal", zh: "吸血祝福", en: "Lifesteal Blessing", ja: "吸血祝福", range: [0.01, 0.05], unit: false },
+      { id: "b_double", zh: "雙重詠唱祝福", en: "Double Cast Blessing", ja: "ダブル祝福", range: [0.01, 0.05], unit: false },
+      { id: "b_plenty", zh: "豐饒祝福", en: "Plenty Blessing", ja: "豊穣祝福", range: [0.1, 0.2], unit: false },
+      { id: "b_cast", zh: "詠唱祝福", en: "Cast Blessing", ja: "詠唱祝福", range: [0.04, 0.1], unit: false },
+      { id: "b_area", zh: "範圍祝福", en: "Area Blessing", ja: "範囲祝福", range: [0.1, 0.2], unit: false },
+      { id: "b_reach", zh: "距離祝福", en: "Reach Blessing", ja: "射程祝福", range: [0.1, 0.2], unit: false },
+      { id: "b_wisdom", zh: "智慧祝福", en: "Wisdom Blessing", ja: "知恵祝福", range: [0.1, 0.2], unit: false },
+    ],
+    dish: [
+      { id: "d_str", zh: "力量料理", en: "STR Dish", ja: "STR料理", range: [1, 5], unit: true },
+      { id: "d_agi", zh: "敏捷料理", en: "AGI Dish", ja: "AGI料理", range: [1, 5], unit: true },
+      { id: "d_vit", zh: "體力料理", en: "VIT Dish", ja: "VIT料理", range: [1, 5], unit: true },
+      { id: "d_int", zh: "智力料理", en: "INT Dish", ja: "INT料理", range: [1, 5], unit: true },
+      { id: "d_dex", zh: "靈巧料理", en: "DEX Dish", ja: "DEX料理", range: [1, 5], unit: true },
+      { id: "d_luk", zh: "幸運料理", en: "LUK Dish", ja: "LUK料理", range: [1, 5], unit: true },
+    ],
+    deity: [
+      { id: "g_avarice", zh: "貪婪神器", en: "Avarice Deity", ja: "強欲の神器", range: [10, 20], unit: true },
+      { id: "g_war", zh: "戰爭神器", en: "War Deity", ja: "戦争の神器", range: [10, 20], unit: true },
+      { id: "g_executioner", zh: "劊子手神器", en: "Executioner Deity", ja: "処刑人の神器", range: [10, 20], unit: true },
+      { id: "g_might", zh: "力量神器", en: "Might Deity", ja: "剛力の神器", range: [10, 20], unit: true },
+      { id: "g_thought", zh: "思維神器", en: "Thought Deity", ja: "思索の神器", range: [10, 20], unit: true },
+      { id: "g_memory", zh: "記憶神器", en: "Memory Deity", ja: "記憶の神器", range: [10, 20], unit: true },
+      { id: "g_bulwark", zh: "壁壘神器", en: "Bulwark Deity", ja: "防壁の神器", range: [10, 20], unit: true },
+      { id: "g_wind", zh: "疾風神器", en: "Wind Deity", ja: "疾風の神器", range: [10, 20], unit: true },
+      { id: "g_life", zh: "生命神器", en: "Life Deity", ja: "生命の神器", range: [10, 20], unit: true },
+      { id: "g_wisdom", zh: "智慧神器", en: "Wisdom Deity", ja: "知恵の神器", range: [10, 20], unit: true },
+      { id: "g_binding", zh: "束縛神器", en: "Binding Deity", ja: "束縛の神器", range: [10, 20], unit: true },
+      { id: "g_trickery", zh: "詭計神器", en: "Trickery Deity", ja: "詭計の神器", range: [10, 20], unit: true },
+      { id: "g_torment", zh: "折磨神器", en: "Torment Deity", ja: "苦痛の神器", range: [10, 20], unit: true },
+    ],
+  };
+
+  function calcChestPresetValue(slot, itemId, quality) {
+    const q = Math.max(0, Math.min(4, Number(quality) || 0));
+    const list = CHEST_PRESET_CATALOG[slot] || [];
+    const def = list.find((x) => x.id === itemId);
+    if (!def) return 1;
+    const raw = def.range[0] + (def.range[1] - def.range[0]) * q / 4;
+    return def.unit ? Math.round(raw) : raw;
+  }
+
   window.__roToolbox = {
     bindAccount(api) {
       if (api && typeof api.Pt === "function" && typeof api.Yo === "function") {
