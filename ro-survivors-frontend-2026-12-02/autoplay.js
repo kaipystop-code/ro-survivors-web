@@ -151,9 +151,13 @@
     };
   }
 
-  function countScriptBans(sc) {
+  function countScriptBans(sc, validSkillIds) {
     if (!sc) return { skill: 0, chest: 0, total: 0 };
-    const skill = (sc.avoid?.length || 0) + (sc.autoBanishBasic ? 1 : 0);
+    const avoidList = Array.isArray(sc.avoid) ? sc.avoid : [];
+    const validAvoidCount = validSkillIds instanceof Set
+      ? avoidList.filter((id) => validSkillIds.has(id)).length
+      : avoidList.length;
+    const skill = validAvoidCount + (sc.autoBanishBasic ? 1 : 0);
     const chest = Object.values(sc.chestBanishSlots || {}).filter((r) => r && r.enabled).length;
     return { skill, chest, total: skill + chest };
   }
@@ -2315,27 +2319,32 @@
 
     const activeCls = classes.find((c) => c.classId === selectedClassId) || classes[0];
     const script = getClassScript(activeCls.classId);
+    const validSkillIds = new Set((activeCls.skills || []).map((sk) => sk.id));
     const perksCap = (bridge?.getPerksCap ? bridge.getPerksCap() : null) || lastGameRef?.perksMax || null;
     const maxBan = perksCap ? Math.max(0, Number(perksCap.banish) || 0) : null;
-    const banCounts = countScriptBans(script);
-    const canAddBan = () => maxBan === null || countScriptBans(getClassScript(activeCls.classId)).total < maxBan;
+    const banCounts = countScriptBans(script, validSkillIds);
+    const canAddBan = () => maxBan === null || countScriptBans(getClassScript(activeCls.classId), validSkillIds).total < maxBan;
     const warnBanFull = () => {
       const msg = tl(`已達 Ban 上限（${maxBan}），請先取消其他技能或寶箱的放逐`, `Ban cap reached (${maxBan}); remove another ban first`, `追放上限（${maxBan}）に達しています`);
       showToast(msg);
       if (scriptMsgEl) { scriptMsgEl.textContent = msg; scriptMsgEl.className = "ro-ap-msg err"; }
     };
 
-    skillChipsEl.innerHTML = "";
-    for (const sk of activeCls.skills || []) {
+    const appendSkillChip = (sk, isOffSpec = false) => {
       const selIdx = script.selected.indexOf(sk.id);
       const priIdx = script.priority.indexOf(sk.id);
       const isAvoid = script.avoid.includes(sk.id);
       const chip = document.createElement("button");
       chip.type = "button";
       chip.className = `ro-ap-chip${priIdx >= 0 ? " pri" : selIdx >= 0 ? " sel" : isAvoid ? " avoid" : ""}`;
+      if (isOffSpec) {
+        chip.style.borderStyle = "dashed";
+        chip.style.opacity = "0.78";
+      }
       const prefix = priIdx >= 0 ? `★#${priIdx + 1} ` : selIdx >= 0 ? "📌 " : isAvoid ? "🚫 " : "";
       const basicTag = sk.isBasic ? ` [${tl("普", "B", "通")}]` : "";
-      chip.textContent = `${prefix}${sk.name}${basicTag}`;
+      const offSpecTag = isOffSpec ? ` (${tl("非目前專精", "Off-Spec", "別特化")})` : "";
+      chip.textContent = `${prefix}${sk.name}${basicTag}${offSpecTag}`;
       chip.onclick = () => {
         const next = sanitizeScript(getClassScript(activeCls.classId));
         const sIdx = next.selected.indexOf(sk.id);
@@ -2360,6 +2369,19 @@
         renderClassScriptEditor();
       };
       skillChipsEl.appendChild(chip);
+    };
+
+    skillChipsEl.innerHTML = "";
+    for (const sk of activeCls.skills || []) {
+      appendSkillChip(sk, false);
+    }
+
+    const offSpecSeen = new Set();
+    for (const sid of [...(script.selected || []), ...(script.priority || []), ...(script.avoid || [])]) {
+      if (!sid || validSkillIds.has(sid) || offSpecSeen.has(sid)) continue;
+      offSpecSeen.add(sid);
+      const resolvedName = (bridge?.skillName ? bridge.skillName(sid) : null) || sid;
+      appendSkillChip({ id: sid, name: resolvedName, isBasic: isBasicSkillId(sid) }, true);
     }
 
     aspectChipsEl.innerHTML = "";

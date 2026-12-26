@@ -38,6 +38,6 @@
 | `PLG-012` | `plugin` | 節慶活動掉落倍率整合（洛陽寶珠／雪夜祭禮物勾選，原版/x2/x4/x6/x8/x10/x100） | `1.1` | `2026-12-19 22:50` | `done` | `specs/plugin/xmas-gift-multiplier.md` |
 | `PLG-013` | `plugin` | 適配 2.5.0 IndexedDB 存檔遷移（`PLG-SAVE` 備份還原與 `readAccount`/`writeAccount`） | `1.0` | `2026-12-22 00:21` | `done` | `specs/plugin/indexeddb-save-and-account-bridge.md` |
 | `PLG-014` | `plugin` | 世界王蟻后卡片（4146）外掛補掉／機率提升（原版/25%/50%/100%，不改主檔） | `1.0` | `2026-12-23 12:38` | `done` | `specs/plugin/maya-card-worldboss-drop.md` |
-| `BOT-009` | `bot` | 切換專精保留已設定技能標籤（含放逐）並修正無效技能佔用 Ban 額度 | `1.0` | `2026-12-26 15:36` | `ready` | `specs/bot/fix-orphaned-banish-quota.md` |
-| `PLG-015` | `plugin` | 物品整理新增 GS／精煉／2.10.0+ 職業（跆拳/忍者/槍手）篩選、技詞折疊與一鍵賣裝預設全勾（除神器 T4） | `1.0` | `2026-12-26 15:40` | `ready` | `specs/plugin/smith-filters-2.10-and-sell-defaults.md` |
-| `PLG-016` | `plugin` | 戰鬥中無限重抽／無限強化放逐與開場強塞自訂 5 格寶箱欄位組合（不改主檔） | `1.0` | `2026-12-26 15:40` | `ready` | `specs/plugin/battle-perks-and-chest-preset.md` |
+| `BOT-009` | `bot` | 切換專精保留已設定技能標籤（含放逐）並修正無效技能佔用 Ban 額度 | `1.0` | `2026-12-26 15:52` | `done` | `specs/bot/fix-orphaned-banish-quota.md` |
+| `PLG-015` | `plugin` | 物品整理新增 GS／精煉／2.10.0+ 職業（跆拳/忍者/槍手）篩選、技詞折疊與一鍵賣裝預設全勾（除神器 T4） | `1.0` | `2026-12-26 15:52` | `done` | `specs/plugin/smith-filters-2.10-and-sell-defaults.md` |
+| `PLG-016` | `plugin` | 戰鬥中無限重抽／無限強化放逐與開場強塞自訂 5 格寶箱欄位組合（不改主檔） | `1.0` | `2026-12-26 15:52` | `done` | `specs/plugin/battle-perks-and-chest-preset.md` |

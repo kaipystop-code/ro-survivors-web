@@ -146,6 +146,24 @@
           ? Math.floor(Number(p.batchRefineLimit))
           : 100,
         smithAutoBuyOre: Boolean(p.smithAutoBuyOre),
+        infiniteReroll: Boolean(p.infiniteReroll),
+        infiniteBanish: Boolean(p.infiniteBanish),
+        chestPresetEnabled: Boolean(p.chestPresetEnabled),
+        chestPresetQuality: Number.isFinite(Number(p.chestPresetQuality))
+          ? Math.max(0, Math.min(4, Math.floor(Number(p.chestPresetQuality))))
+          : 4,
+        chestPresetStacks: Number.isFinite(Number(p.chestPresetStacks))
+          ? Math.max(1, Math.min(10, Math.floor(Number(p.chestPresetStacks))))
+          : 1,
+        chestPresetSlots: (() => {
+          const base = { potion: "", elixir: "", blessing: "", dish: "", deity: "" };
+          if (p.chestPresetSlots && typeof p.chestPresetSlots === "object") {
+            for (const k of Object.keys(base)) {
+              if (typeof p.chestPresetSlots[k] === "string") base[k] = p.chestPresetSlots[k];
+            }
+          }
+          return base;
+        })(),
       };
     } catch {
       return { ...defaultState };
@@ -643,6 +661,42 @@
       } catch {}
     },
     tickStats(game) {
+      if (game) {
+        try {
+          if (state.infiniteReroll && game.perksLeft && game.perksMax) {
+            game.perksMax.reroll = Math.max(Number(game.perksMax.reroll) || 0, 1);
+            game.perksMax.reroll_card = Math.max(Number(game.perksMax.reroll_card) || 0, 1);
+            game.perksLeft.reroll = 999;
+            game.perksLeft.reroll_card = 999;
+          }
+          if (state.infiniteBanish && game.perksLeft && game.perksMax) {
+            game.perksMax.banish_up = Math.max(Number(game.perksMax.banish_up) || 0, 1);
+            game.perksMax.banish = Math.max(Number(game.perksMax.banish) || 0, 1);
+            game.perksMax.focus = Math.max(Number(game.perksMax.focus) || 0, 1);
+            game.perksLeft.banish_up = 999;
+            game.perksLeft.banish = 999;
+            game.perksLeft.focus = 999;
+          }
+          if (state.chestPresetEnabled && !game._tbChestPresetDone && typeof game.runItems?.choose === "function") {
+            game._tbChestPresetDone = true;
+            const slotsCfg = state.chestPresetSlots || {};
+            const qual = Math.max(0, Math.min(4, Math.floor(Number(state.chestPresetQuality) ?? 4)));
+            const stacks = Math.max(1, Math.min(10, Math.floor(Number(state.chestPresetStacks) || 1)));
+            let injectedAny = false;
+            for (const slot of ["potion", "elixir", "blessing", "dish", "deity"]) {
+              const itemId = typeof slotsCfg[slot] === "string" ? slotsCfg[slot].trim() : "";
+              if (!itemId) continue;
+              if (game.runItems.slots?.has?.(slot)) continue;
+              const val = calcChestPresetValue(slot, itemId, qual);
+              for (let k = 0; k < stacks; k++) {
+                game.runItems.choose({ slot, item: itemId, quality: qual, value: val });
+              }
+              injectedAny = true;
+            }
+            if (injectedAny) game.recomputeStats?.();
+          }
+        } catch {}
+      }
       if (game && typeof game.advance === "function" && !game._roTbAdvWrapped) {
         const origAdvance = game.advance.bind(game);
         game.advance = (dt, pace) => {
@@ -998,8 +1052,13 @@
     const fSlots = new Set();
     const fAffixes = new Set();
     const fSkillTags = new Set();
+    let fSkillTagsExpanded = false;
     let fAffixLogic = "AND"; // AND | OR
     let fQuery = "";
+    let fGsMin = "";
+    let fGsMax = "";
+    let fRefMin = "";
+    let fRefMax = "";
     let fSort = "gs"; // gs | skill
     let fWearableOnly = false;
     let fRefinableOnly = false;
@@ -1067,6 +1126,9 @@
       archer: tl("弓手", "Archer", "アーチャー"),
       acolyte: tl("服事", "Acolyte", "アコライト"),
       merchant: tl("商人", "Merchant", "マーチャント"),
+      taekwon: tl("跆拳", "Taekwon", "テコン"),
+      ninja: tl("忍者", "Ninja", "忍者"),
+      gunslinger: tl("槍手", "Gunslinger", "ガンスリンガー"),
       basic: tl("通用", "Basic/All", "汎用"),
     };
     const QUAL_COLORS = ["#cfd7e6", "#8fd98f", "#7ab8ff", "#d49cff", "#ffcf6e", "#ff8a75"];
@@ -1102,6 +1164,12 @@
         ].join(" ").toLowerCase();
         if (!hay.includes(fQuery)) return false;
       }
+      const gsVal = Number(meta.gs) || 0;
+      if (fGsMin !== "" && Number.isFinite(Number(fGsMin)) && gsVal < Number(fGsMin)) return false;
+      if (fGsMax !== "" && Number.isFinite(Number(fGsMax)) && gsVal > Number(fGsMax)) return false;
+      const refVal = Number(it.refine ?? 0) || 0;
+      if (fRefMin !== "" && Number.isFinite(Number(fRefMin)) && refVal < Number(fRefMin)) return false;
+      if (fRefMax !== "" && Number.isFinite(Number(fRefMax)) && refVal > Number(fRefMax)) return false;
       if (fWearableOnly && !meta.wearable) return false;
       if (fRefinableOnly && !meta.refinable) return false;
       return true;
@@ -1144,8 +1212,60 @@
         ["archer", JOB_NAMES.archer],
         ["acolyte", JOB_NAMES.acolyte],
         ["merchant", JOB_NAMES.merchant],
+        ["taekwon", JOB_NAMES.taekwon],
+        ["ninja", JOB_NAMES.ninja],
+        ["gunslinger", JOB_NAMES.gunslinger],
         ["basic", JOB_NAMES.basic],
       ], fSkill, (v) => { fSkill = v; });
+
+      const numRow = document.createElement("div");
+      numRow.style.cssText = "display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:2px 0;";
+      const mkNumBox = (id, ph, val, min, max, setter) => {
+        const inp = document.createElement("input");
+        inp.id = id;
+        inp.type = "number";
+        if (min !== null) inp.min = String(min);
+        if (max !== null) inp.max = String(max);
+        inp.placeholder = ph;
+        inp.value = val;
+        inp.style.cssText = "width:66px;background:#182136;color:#eef3ff;border:1px solid #35476e;border-radius:6px;padding:3px 6px;font-size:11.5px;";
+        inp.oninput = () => {
+          const pos = inp.selectionStart;
+          pageLimit = 40;
+          setter(inp.value.trim());
+          renderAll();
+          const cur = modal.querySelector(`#${id}`);
+          if (cur) {
+            cur.focus();
+            try { if (pos !== null) cur.setSelectionRange(pos, pos); } catch {}
+          }
+        };
+        return inp;
+      };
+      const gsLbl = document.createElement("span");
+      gsLbl.style.cssText = "font-size:11px;color:#9eb5e8;";
+      gsLbl.textContent = "GS:";
+      numRow.appendChild(gsLbl);
+      numRow.appendChild(mkNumBox("ro-sm-gs-min", "Min GS", fGsMin, 0, null, (v) => { fGsMin = v; }));
+      const gsDash = document.createElement("span");
+      gsDash.style.cssText = "font-size:11px;color:#7f93bd;";
+      gsDash.textContent = "~";
+      numRow.appendChild(gsDash);
+      numRow.appendChild(mkNumBox("ro-sm-gs-max", "Max GS", fGsMax, 0, null, (v) => { fGsMax = v; }));
+
+      const refLbl = document.createElement("span");
+      refLbl.style.cssText = "font-size:11px;color:#9eb5e8;margin-left:6px;";
+      refLbl.textContent = tl("精煉:", "Refine:", "精錬:");
+      const maxRefCap = Math.max(10, Number(cachedCtx?.maxRefine) || 10);
+      numRow.appendChild(refLbl);
+      numRow.appendChild(mkNumBox("ro-sm-ref-min", "Min +", fRefMin, 0, maxRefCap, (v) => { fRefMin = v; }));
+      const refDash = document.createElement("span");
+      refDash.style.cssText = "font-size:11px;color:#7f93bd;";
+      refDash.textContent = "~";
+      numRow.appendChild(refDash);
+      numRow.appendChild(mkNumBox("ro-sm-ref-max", "Max +", fRefMax, 0, maxRefCap, (v) => { fRefMax = v; }));
+      fEl.appendChild(numRow);
+
       const mkMultiRow = (lbl, items, setRef, onAll) => {
         const row = document.createElement("div");
         row.className = "ro-sm-frow";
@@ -1183,8 +1303,20 @@
         if (skKey && !skMap.has(skKey)) skMap.set(skKey, meta.skillAffix.label || skKey);
       }
       if (skMap.size > 0) {
-        const skOpts = [...skMap.entries()].sort((a, b) => a[1].localeCompare(b[1]));
-        mkMultiRow(tl("技詞", "SkTag", "技枠"), skOpts, fSkillTags);
+        const skToggleRow = document.createElement("div");
+        skToggleRow.style.cssText = "display:flex;align-items:center;gap:6px;margin:2px 0;";
+        const skToggleBtn = document.createElement("button");
+        skToggleBtn.type = "button";
+        skToggleBtn.className = `ro-sm-fbtn${fSkillTags.size > 0 ? " active" : ""}`;
+        const selPart = fSkillTags.size ? tl(` · 已選 ${fSkillTags.size}`, ` · ${fSkillTags.size} selected`, ` · ${fSkillTags.size}選択`) : "";
+        skToggleBtn.textContent = `${tl("技詞", "SkTag", "技枠")} (${skMap.size})${selPart} ${fSkillTagsExpanded ? tl("▼ 收合", "▼ Hide", "▼ 閉じる") : tl("▶ 展開", "▶ Show", "▶ 開く")}`;
+        skToggleBtn.onclick = () => { fSkillTagsExpanded = !fSkillTagsExpanded; renderFilters(); };
+        skToggleRow.appendChild(skToggleBtn);
+        fEl.appendChild(skToggleRow);
+        if (fSkillTagsExpanded) {
+          const skOpts = [...skMap.entries()].sort((a, b) => a[1].localeCompare(b[1]));
+          mkMultiRow(tl("技詞", "SkTag", "技枠"), skOpts, fSkillTags);
+        }
       }
       const logicRow = document.createElement("div");
       logicRow.style.cssText = "display:flex;align-items:center;gap:6px;flex-wrap:wrap;";
@@ -1204,8 +1336,8 @@
       const clrBtn = document.createElement("button");
       clrBtn.type = "button";
       clrBtn.className = "ro-sm-fbtn";
-      clrBtn.textContent = tl("清空詞條", "Clear Affixes", "条件クリア");
-      clrBtn.onclick = () => { pageLimit = 40; fAffixes.clear(); fSkillTags.clear(); renderAll(); };
+      clrBtn.textContent = tl("清空篩選", "Clear Filters", "条件クリア");
+      clrBtn.onclick = () => { pageLimit = 40; fAffixes.clear(); fSkillTags.clear(); fGsMin = ""; fGsMax = ""; fRefMin = ""; fRefMax = ""; renderAll(); };
       logicRow.appendChild(logicLbl);
       logicRow.appendChild(andBtn);
       logicRow.appendChild(orBtn);
@@ -2985,6 +3117,39 @@
             <span id="ro-tb-maya-lbl">世界王蟻后卡 (4146) 補掉機率：</span>
             <div class="ro-tb-grid" id="ro-tb-maya-grid"></div>
           </div>
+          <label class="ro-tb-chk" style="margin-top:6px;">
+            <input type="checkbox" id="ro-tb-inf-reroll" />
+            <span id="ro-tb-inf-reroll-lbl">♾️ <b>戰鬥中無限重抽</b>（整組／單張維持 999 次）</span>
+          </label>
+          <label class="ro-tb-chk">
+            <input type="checkbox" id="ro-tb-inf-banish" />
+            <span id="ro-tb-inf-banish-lbl">♾️ <b>戰鬥中無限強化放逐／放逐／專注</b>（維持 999 次）</span>
+          </label>
+          <div style="border-top:1px solid rgba(164,194,255,0.16);margin-top:8px;padding-top:8px;">
+            <label class="ro-tb-chk">
+              <input type="checkbox" id="ro-tb-cp-en" />
+              <span id="ro-tb-cp-en-lbl">🎁 <b>開場強塞寶箱欄位組合</b>（進場自動注入）</span>
+            </label>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:4px 0 6px 20px;font-size:11.5px;">
+              <span id="ro-tb-cp-qual-lbl">品質：</span>
+              <select id="ro-tb-cp-qual" style="background:#182136;color:#eef3ff;border:1px solid #35476e;border-radius:6px;padding:3px 6px;font-size:11.5px;">
+                <option value="0">普通 (0)</option>
+                <option value="1">優良 (1)</option>
+                <option value="2">稀有 (2)</option>
+                <option value="3">史詩 (3)</option>
+                <option value="4" selected>傳說 (4)</option>
+              </select>
+              <span id="ro-tb-cp-stacks-lbl">層數：</span>
+              <input type="number" id="ro-tb-cp-stacks" min="1" max="10" value="1" style="width:52px;background:#182136;color:#eef3ff;border:1px solid #35476e;border-radius:6px;padding:3px 6px;font-size:11.5px;" />
+            </div>
+            <div style="display:grid;grid-template-columns:auto 1fr;gap:5px 8px;align-items:center;margin-left:20px;font-size:11.5px;">
+              <span id="ro-tb-cp-potion-lbl">藥水：</span><select id="ro-tb-cp-potion" style="background:#182136;color:#eef3ff;border:1px solid #35476e;border-radius:6px;padding:3px 6px;font-size:11.5px;"></select>
+              <span id="ro-tb-cp-elixir-lbl">靈藥：</span><select id="ro-tb-cp-elixir" style="background:#182136;color:#eef3ff;border:1px solid #35476e;border-radius:6px;padding:3px 6px;font-size:11.5px;"></select>
+              <span id="ro-tb-cp-blessing-lbl">祝福：</span><select id="ro-tb-cp-blessing" style="background:#182136;color:#eef3ff;border:1px solid #35476e;border-radius:6px;padding:3px 6px;font-size:11.5px;"></select>
+              <span id="ro-tb-cp-dish-lbl">料理：</span><select id="ro-tb-cp-dish" style="background:#182136;color:#eef3ff;border:1px solid #35476e;border-radius:6px;padding:3px 6px;font-size:11.5px;"></select>
+              <span id="ro-tb-cp-deity-lbl">神器：</span><select id="ro-tb-cp-deity" style="background:#182136;color:#eef3ff;border:1px solid #35476e;border-radius:6px;padding:3px 6px;font-size:11.5px;"></select>
+            </div>
+          </div>
         </div>
 
         <div class="ro-tb-sec" data-tab="display">
@@ -3027,11 +3192,11 @@
             <label style="display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" id="ro-tb-sell-q1" checked /><span id="ro-tb-sell-q1-lbl" style="color:#8fd98f;">優良 (1)</span></label>
             <label style="display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" id="ro-tb-sell-q2" checked /><span id="ro-tb-sell-q2-lbl" style="color:#7ab8ff;">稀有 (2)</span></label>
             <label style="display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" id="ro-tb-sell-q3" checked /><span id="ro-tb-sell-q3-lbl" style="color:#d49cff;">史詩 (3)</span></label>
-            <label style="display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" id="ro-tb-sell-l1" /><span id="ro-tb-sell-l1-lbl" style="color:#ffcf6e;">傳說 T1</span></label>
-            <label style="display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" id="ro-tb-sell-l2" /><span id="ro-tb-sell-l2-lbl" style="color:#ffcf6e;">傳說 T2</span></label>
-            <label style="display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" id="ro-tb-sell-l3" /><span id="ro-tb-sell-l3-lbl" style="color:#ffcf6e;">傳說 T3</span></label>
-            <label style="display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" id="ro-tb-sell-l4" /><span id="ro-tb-sell-l4-lbl" style="color:#ff9ab5;">傳說 T4</span></label>
-            <label style="display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" id="ro-tb-sell-r3" /><span id="ro-tb-sell-r3-lbl" style="color:#ff8a75;">神器 T3</span></label>
+            <label style="display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" id="ro-tb-sell-l1" checked /><span id="ro-tb-sell-l1-lbl" style="color:#ffcf6e;">傳說 T1</span></label>
+            <label style="display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" id="ro-tb-sell-l2" checked /><span id="ro-tb-sell-l2-lbl" style="color:#ffcf6e;">傳說 T2</span></label>
+            <label style="display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" id="ro-tb-sell-l3" checked /><span id="ro-tb-sell-l3-lbl" style="color:#ffcf6e;">傳說 T3</span></label>
+            <label style="display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" id="ro-tb-sell-l4" checked /><span id="ro-tb-sell-l4-lbl" style="color:#ff9ab5;">傳說 T4</span></label>
+            <label style="display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" id="ro-tb-sell-r3" checked /><span id="ro-tb-sell-r3-lbl" style="color:#ff8a75;">神器 T3</span></label>
             <label style="display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" id="ro-tb-sell-r4" /><span id="ro-tb-sell-r4-lbl" style="color:#ff6ea0;">神器 T4</span></label>
           </div>
           <div style="display:flex;justify-content:space-between;align-items:center;margin:4px 0;">
@@ -3574,6 +3739,37 @@
     const fragLouyangEl = document.getElementById("ro-tb-frag-louyang");
     const fragXmasEl = document.getElementById("ro-tb-frag-xmas");
     const ms008El = document.getElementById("ro-tb-ms008");
+    const infRerollEl = document.getElementById("ro-tb-inf-reroll");
+    const infBanishEl = document.getElementById("ro-tb-inf-banish");
+    const cpEnEl = document.getElementById("ro-tb-cp-en");
+    const cpQualEl = document.getElementById("ro-tb-cp-qual");
+    const cpStacksEl = document.getElementById("ro-tb-cp-stacks");
+    const cpSlotEls = {
+      potion: document.getElementById("ro-tb-cp-potion"),
+      elixir: document.getElementById("ro-tb-cp-elixir"),
+      blessing: document.getElementById("ro-tb-cp-blessing"),
+      dish: document.getElementById("ro-tb-cp-dish"),
+      deity: document.getElementById("ro-tb-cp-deity"),
+    };
+    const populateChestPresetSelects = () => {
+      for (const [slot, sel] of Object.entries(cpSlotEls)) {
+        if (!sel) continue;
+        const curVal = state.chestPresetSlots?.[slot] || "";
+        sel.innerHTML = "";
+        const emptyOpt = document.createElement("option");
+        emptyOpt.value = "";
+        emptyOpt.textContent = tl("— 不指定 —", "— None —", "— 指定なし —");
+        sel.appendChild(emptyOpt);
+        for (const item of (CHEST_PRESET_CATALOG[slot] || [])) {
+          const opt = document.createElement("option");
+          opt.value = item.id;
+          opt.textContent = tl(item.zh, item.en, item.ja);
+          sel.appendChild(opt);
+        }
+        sel.value = curVal;
+      }
+    };
+    populateChestPresetSelects();
     const fabIconOnlyEl = document.getElementById("ro-tb-fab-icon-only");
     const showStatsEl = document.getElementById("ro-tb-show-stats");
     const bellGuideEl = document.getElementById("ro-tb-bell-guide");
@@ -3629,6 +3825,22 @@
       if (fragLouyangEl) fragLouyangEl.checked = state.fragEventLouyang;
       if (fragXmasEl) fragXmasEl.checked = state.fragEventXmas;
       ms008El.checked = state.ms008Reward;
+      if (infRerollEl) infRerollEl.checked = state.infiniteReroll;
+      if (infBanishEl) infBanishEl.checked = state.infiniteBanish;
+      if (cpEnEl) cpEnEl.checked = state.chestPresetEnabled;
+      if (cpQualEl) {
+        cpQualEl.value = String(state.chestPresetQuality ?? 4);
+        cpQualEl.disabled = !state.chestPresetEnabled;
+      }
+      if (cpStacksEl) {
+        cpStacksEl.value = String(state.chestPresetStacks ?? 1);
+        cpStacksEl.disabled = !state.chestPresetEnabled;
+      }
+      for (const [slot, sel] of Object.entries(cpSlotEls)) {
+        if (!sel) continue;
+        sel.value = state.chestPresetSlots?.[slot] || "";
+        sel.disabled = !state.chestPresetEnabled;
+      }
       fabIconOnlyEl.checked = state.fabIconOnly;
       showStatsEl.checked = state.showCombatStats;
       bellGuideEl.checked = state.bellGuide;
@@ -3852,6 +4064,26 @@
     if (fragLouyangEl) fragLouyangEl.onchange = () => { state.fragEventLouyang = fragLouyangEl.checked; saveState(); refreshUI(); };
     if (fragXmasEl) fragXmasEl.onchange = () => { state.fragEventXmas = fragXmasEl.checked; saveState(); refreshUI(); };
     ms008El.onchange = () => { state.ms008Reward = ms008El.checked; saveState(); refreshUI(); };
+    if (infRerollEl) infRerollEl.onchange = () => { state.infiniteReroll = infRerollEl.checked; saveState(); refreshUI(); };
+    if (infBanishEl) infBanishEl.onchange = () => { state.infiniteBanish = infBanishEl.checked; saveState(); refreshUI(); };
+    if (cpEnEl) cpEnEl.onchange = () => { state.chestPresetEnabled = cpEnEl.checked; saveState(); refreshUI(); };
+    if (cpQualEl) cpQualEl.onchange = () => { state.chestPresetQuality = Math.max(0, Math.min(4, Math.floor(Number(cpQualEl.value) || 0))); saveState(); refreshUI(); };
+    if (cpStacksEl) cpStacksEl.onchange = () => {
+      const n = Math.max(1, Math.min(10, Math.floor(Number(cpStacksEl.value) || 1)));
+      state.chestPresetStacks = n;
+      cpStacksEl.value = String(n);
+      saveState();
+      refreshUI();
+    };
+    for (const [slot, sel] of Object.entries(cpSlotEls)) {
+      if (!sel) continue;
+      sel.onchange = () => {
+        if (!state.chestPresetSlots) state.chestPresetSlots = { potion: "", elixir: "", blessing: "", dish: "", deity: "" };
+        state.chestPresetSlots[slot] = sel.value || "";
+        saveState();
+        refreshUI();
+      };
+    }
     fabIconOnlyEl.onchange = () => { state.fabIconOnly = fabIconOnlyEl.checked; saveState(); refreshUI(); };
     showStatsEl.onchange = () => { state.showCombatStats = showStatsEl.checked; saveState(); refreshUI(); };
     bellGuideEl.onchange = () => { state.bellGuide = bellGuideEl.checked; saveState(); refreshUI(); };
@@ -4374,6 +4606,28 @@
           if (b.dataset.val === "0") b.textContent = tl("原版", "Default", "通常");
         }
       }
+      const infRerollLbl = document.getElementById("ro-tb-inf-reroll-lbl");
+      if (infRerollLbl) infRerollLbl.innerHTML = tl("♾️ <b>戰鬥中無限重抽</b>（整組／單張維持 999 次）", "♾️ <b>Infinite Reroll</b> (deck/card stays 999)", "♾️ <b>戦闘中リロール無限</b>（全体/単体999維持）");
+      const infBanishLbl = document.getElementById("ro-tb-inf-banish-lbl");
+      if (infBanishLbl) infBanishLbl.innerHTML = tl("♾️ <b>戰鬥中無限強化放逐／放逐／專注</b>（維持 999 次）", "♾️ <b>Infinite Banish+ / Banish / Focus</b> (stays 999)", "♾️ <b>戦闘中強化追放/追放/集中無限</b>（999維持）");
+      const cpEnLbl = document.getElementById("ro-tb-cp-en-lbl");
+      if (cpEnLbl) cpEnLbl.innerHTML = tl("🎁 <b>開場強塞寶箱欄位組合</b>（進場自動注入）", "🎁 <b>Start-of-Run Chest Preset</b> (auto-inject)", "🎁 <b>開始時宝箱スロット固定注入</b>（自動適用）");
+      const cpQualLbl = document.getElementById("ro-tb-cp-qual-lbl");
+      if (cpQualLbl) cpQualLbl.textContent = tl("品質：", "Qual:", "品質:");
+      const cpStacksLbl = document.getElementById("ro-tb-cp-stacks-lbl");
+      if (cpStacksLbl) cpStacksLbl.textContent = tl("層數：", "Stacks:", "重数:");
+      const cpSlotNames = {
+        potion: tl("藥水：", "Potion:", "ポーション:"),
+        elixir: tl("靈藥：", "Elixir:", "霊薬:"),
+        blessing: tl("祝福：", "Blessing:", "祝福:"),
+        dish: tl("料理：", "Dish:", "料理:"),
+        deity: tl("神器：", "Deity:", "神器:"),
+      };
+      for (const [k, txt] of Object.entries(cpSlotNames)) {
+        const el = document.getElementById(`ro-tb-cp-${k}-lbl`);
+        if (el) el.textContent = txt;
+      }
+      populateChestPresetSelects();
       const posNames = {
         tr: ["右上", "Top-R", "右上"],
         br: ["右下", "Bot-R", "右下"],

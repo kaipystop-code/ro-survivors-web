@@ -3,7 +3,7 @@ id: BOT-009
 title: 切換專精保留已設定技能標籤（含放逐）並修正無效技能佔用 Ban 額度
 version: 1.0
 updated: 2026-12-26 15:36
-status: ready
+status: done
 depends_on: [BOT-004]
 related_features: []
 ---
