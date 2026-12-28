@@ -3292,6 +3292,12 @@
             <select id="ro-tb-sell-kw-mode" style="background:#182136;color:#eef3ff;border:1px solid #35476e;border-radius:6px;padding:4px 6px;font-size:11.5px;"><option value="exclude">排除關鍵字</option><option value="only">只賣關鍵字</option></select>
             <input type="text" id="ro-tb-sell-kw" placeholder="選填：名稱 / 詞條關鍵字" style="flex:1;background:#182136;color:#eef3ff;border:1px solid #35476e;border-radius:6px;padding:4px 8px;font-size:11.5px;" />
           </div>
+          <div style="display:flex;gap:6px;margin-bottom:8px;align-items:center;font-size:11.5px;">
+            <span id="ro-tb-sell-gs-lbl" style="color:#9eb5e8;white-space:nowrap;">GS 範圍：</span>
+            <input type="number" id="ro-tb-sell-gs-min" min="0" placeholder="Min" style="width:74px;background:#182136;color:#eef3ff;border:1px solid #35476e;border-radius:6px;padding:4px 6px;font-size:11.5px;" />
+            <span style="color:#7f93bd;">~</span>
+            <input type="number" id="ro-tb-sell-gs-max" min="0" placeholder="Max" style="width:74px;background:#182136;color:#eef3ff;border:1px solid #35476e;border-radius:6px;padding:4px 6px;font-size:11.5px;" />
+          </div>
           <div style="font-size:12px;font-weight:700;color:#7ee2a8;margin:4px 0;">🛡️ 保留詞條（包含任一就不賣，可複選）：</div>
           <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:4px 8px;margin-bottom:6px;font-size:11.5px;" id="ro-tb-sell-keep-grid">
             <label style="display:flex;align-items:center;gap:4px;cursor:pointer;"><input type="checkbox" class="ro-tb-keep-stat" value="crit" /><span>暴擊</span></label>
@@ -4745,6 +4751,8 @@
       document.getElementById("ro-tb-sell-r3-lbl").textContent = tl("神器 T3", "Relic T3", "神器 T3");
       document.getElementById("ro-tb-sell-r4-lbl").textContent = tl("神器 T4", "Relic T4", "神器 T4");
       document.getElementById("ro-tb-sell-note").textContent = tl("🛡️ 自動保護：穿戴中／上鎖／初始／有插卡片／有插寶石一律不賣", "🛡️ Protected: equipped, locked, starter, carded, or jeweled gear is skipped", "🛡️ 保護：装備中・ロック・初期・カード/宝石装着品は売却しません");
+      const sellGsLbl = document.getElementById("ro-tb-sell-gs-lbl");
+      if (sellGsLbl) sellGsLbl.textContent = tl("GS 範圍：", "GS Range:", "GS範囲:");
       document.getElementById("ro-tb-sell-btn").textContent = tl("💰 計算並一鍵賣裝", "💰 Calculate & Batch Sell", "💰 計算して一括売却");
       document.getElementById("ro-tb-dl").textContent = tl("下載存檔 (.json)", "Download (.json)", "保存 (.json)");
       document.getElementById("ro-tb-ul-btn").textContent = tl("上傳存檔 (.json)", "Upload (.json)", "読込 (.json)");
@@ -4858,13 +4866,25 @@
       const sellKwMode = document.getElementById("ro-tb-sell-kw-mode")?.value || "exclude";
       const keepStats = new Set([...document.querySelectorAll(".ro-tb-keep-stat")].filter((b) => b.checked).map((b) => b.value));
       const keepKw = (document.getElementById("ro-tb-sell-keep-kw")?.value || "").trim().toLowerCase();
+      const rawGsMin = (document.getElementById("ro-tb-sell-gs-min")?.value || "").trim();
+      const rawGsMax = (document.getElementById("ro-tb-sell-gs-max")?.value || "").trim();
+      const gsMin = rawGsMin !== "" && Number.isFinite(Number(rawGsMin)) ? Number(rawGsMin) : null;
+      const gsMax = rawGsMax !== "" && Number.isFinite(Number(rawGsMax)) ? Number(rawGsMax) : null;
       const smithRef = window.__roSmithBridge;
       for (const it of inv) {
         if (!it || !matchesPick(it)) continue;
         if (keepStats.size > 0 && Array.isArray(it.affixes) && it.affixes.some((a) => a && keepStats.has(a.stat))) continue;
+        let cachedMeta = undefined;
+        const getMt = () => {
+          if (cachedMeta === undefined) {
+            try { cachedMeta = smithRef?.getMeta?.(it) || null; } catch { cachedMeta = null; }
+          }
+          return cachedMeta;
+        };
         if (keepKw) {
           let khay = String(it.itemId || "") + " " + (it.affixes || []).map((a) => `${a?.stat || ""} ${a?.skill || ""}`).join(" ");
-          try { const mt = smithRef?.getMeta?.(it); if (mt) khay += " " + (mt.name || "") + " " + (mt.skillAffix?.label || ""); } catch {}
+          const mt = getMt();
+          if (mt) khay += " " + (mt.name || "") + " " + (mt.skillAffix?.label || "");
           if (khay.toLowerCase().includes(keepKw)) continue;
         }
         if (onlyUnrefined && (it.refine ?? 0) > 0) continue;
@@ -4872,10 +4892,17 @@
         if (sl && allowedSlots.size < 9 && !allowedSlots.has(sl)) continue;
         if (sellKw) {
           let hay = String(it.itemId || "") + " " + (it.affixes || []).map((a) => `${a?.stat || ""} ${a?.skill || ""}`).join(" ");
-          try { const mt = smithRef?.getMeta?.(it); if (mt) hay += " " + (mt.name || "") + " " + (mt.skillAffix?.label || ""); } catch {}
+          const mt = getMt();
+          if (mt) hay += " " + (mt.name || "") + " " + (mt.skillAffix?.label || "");
           const hit = hay.toLowerCase().includes(sellKw);
           if (sellKwMode === "exclude" && hit) continue;
           if (sellKwMode === "only" && !hit) continue;
+        }
+        if (gsMin !== null || gsMax !== null) {
+          const mt = getMt();
+          const gs = Number(mt?.gs) || 0;
+          if (gsMin !== null && gs < gsMin) continue;
+          if (gsMax !== null && gs > gsMax) continue;
         }
         if (Array.isArray(it.cards) && it.cards.some(Boolean)) continue;
         if (Array.isArray(it.jewels) && it.jewels.some(Boolean)) continue;
@@ -4904,13 +4931,14 @@
         chkR3 && tl("神器T3", "Relic T3", "神器T3"),
         chkR4 && tl("神器T4", "Relic T4", "神器T4"),
       ].filter(Boolean).join("/");
+      const gsTag = (gsMin !== null || gsMax !== null) ? ` | GS: ${gsMin ?? 0} ~ ${gsMax ?? "∞"}` : "";
       const highWarn = hasHighTier
         ? tl("\n⚠️ 注意：本次包含【傳說／神器】裝備，賣出後無法復原！", "\n⚠️ WARNING: Includes Legendary/Relic gear! This cannot be undone.", "\n⚠️ 注意：伝説／神器装備が含まれています。元に戻せません！")
         : "";
       const confirmTxt = tl(
-        `確定要賣出 ${toSell.length} 件裝備（${labels}），共獲得 ${totalGain.toLocaleString()} 卡普拉點數嗎？${highWarn}`,
-        `Sell ${toSell.length} gear items (${labels}) for ${totalGain.toLocaleString()} Kafra Points?${highWarn}`,
-        `${toSell.length}個の装備（${labels}）を合計 ${totalGain.toLocaleString()} カプラポイントで売却しますか？${highWarn}`
+        `確定要賣出 ${toSell.length} 件裝備（${labels}${gsTag}），共獲得 ${totalGain.toLocaleString()} 卡普拉點數嗎？${highWarn}`,
+        `Sell ${toSell.length} gear items (${labels}${gsTag}) for ${totalGain.toLocaleString()} Kafra Points?${highWarn}`,
+        `${toSell.length}個の装備（${labels}${gsTag}）を合計 ${totalGain.toLocaleString()} カプラポイントで売却しますか？${highWarn}`
       );
       if (!confirm(confirmTxt)) return;
 

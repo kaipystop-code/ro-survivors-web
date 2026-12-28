@@ -2,7 +2,7 @@
 id: PLG-017
 module: plugin
 version: 1.0
-status: ready
+status: done
 created: 2026-12-28 21:50
 updated: 2026-12-28 21:50
 ---

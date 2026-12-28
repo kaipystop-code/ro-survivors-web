@@ -41,4 +41,4 @@
 | `BOT-009` | `bot` | 切換專精保留已設定技能標籤（含放逐）並修正無效技能佔用 Ban 額度 | `1.0` | `2026-12-26 15:52` | `done` | `specs/bot/fix-orphaned-banish-quota.md` |
 | `PLG-015` | `plugin` | 物品整理新增 GS／精煉／2.10.0+ 職業（跆拳/忍者/槍手）篩選、技詞折疊與一鍵賣裝預設全勾（除神器 T4） | `1.0` | `2026-12-26 15:52` | `done` | `specs/plugin/smith-filters-2.10-and-sell-defaults.md` |
 | `PLG-016` | `plugin` | 戰鬥中無限重抽／無限強化放逐與開場強塞自訂 5 格寶箱欄位組合（不改主檔） | `1.0` | `2026-12-26 15:52` | `done` | `specs/plugin/battle-perks-and-chest-preset.md` |
-| `PLG-017` | `plugin` | 一鍵賣裝新增 GS 範圍篩選（Min / Max，不改主檔） | `1.0` | `2026-12-28 21:50` | `ready` | `specs/plugin/batch-sell-gs-filter.md` |
+| `PLG-017` | `plugin` | 一鍵賣裝新增 GS 範圍篩選（Min / Max，不改主檔） | `1.0` | `2026-12-28 22:18` | `done` | `specs/plugin/batch-sell-gs-filter.md` |
