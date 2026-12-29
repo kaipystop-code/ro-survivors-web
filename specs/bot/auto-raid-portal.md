@@ -3,7 +3,7 @@ id: BOT-010
 title: 遠征副本（修道院／深淵湖）頭目擊敗後自動前往傳送點
 version: 1.0
 updated: 2026-12-30 07:11
-status: ready
+status: done
 depends_on: []
 related_features: []
 ---

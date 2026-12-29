@@ -43,4 +43,4 @@
 | `PLG-016` | `plugin` | 戰鬥中無限重抽／無限強化放逐與開場強塞自訂 5 格寶箱欄位組合（不改主檔） | `1.0` | `2026-12-26 15:52` | `done` | `specs/plugin/battle-perks-and-chest-preset.md` |
 | `PLG-017` | `plugin` | 一鍵賣裝新增 GS 範圍篩選（Min / Max，不改主檔） | `1.0` | `2026-12-28 22:18` | `done` | `specs/plugin/batch-sell-gs-filter.md` |
 | `PLG-018` | `plugin` | 世界王皮里恩卡片（4121）外掛補掉／機率提升（比照蟻后卡，不改主檔） | `1.0` | `2026-12-30 06:29` | `done` | `specs/plugin/phreeoni-card-worldboss-drop.md` |
-| `BOT-010` | `bot` | 遠征副本（修道院／深淵湖）頭目擊敗後自動前往傳送點 | `1.0` | `2026-12-30 07:11` | `ready` | `specs/bot/auto-raid-portal.md` |
+| `BOT-010` | `bot` | 遠征副本（修道院／深淵湖）頭目擊敗後自動前往傳送點 | `1.0` | `2026-12-30 07:13` | `done` | `specs/bot/auto-raid-portal.md` |

@@ -45,6 +45,7 @@
     pickStrategy: "balanced", // "vanilla" | "balanced" | "dps" | "survive"
     classScripts: {}, // { [classId]: { priority: string[], avoid: string[], aspects: string[] } }
     autoBell: true,
+    autoRaidGate: true,
     autoDodge: true,
     crowdEscape: "urgent",
     autoT3Totem: "nearest",
@@ -247,6 +248,7 @@
         pickStrategy: ["vanilla", "balanced", "dps", "survive"].includes(p.pickStrategy) ? p.pickStrategy : "balanced",
         classScripts: scripts,
         autoBell: p.autoBell !== undefined ? Boolean(p.autoBell) : true,
+        autoRaidGate: p.autoRaidGate !== undefined ? Boolean(p.autoRaidGate) : true,
         autoDodge: p.autoDodge !== undefined ? Boolean(p.autoDodge) : true,
         crowdEscape: ["off", "urgent", "active"].includes(p.crowdEscape) ? p.crowdEscape : "urgent",
         autoT3Totem: ["off", "nearest", "totem", "caster"].includes(p.autoT3Totem) ? p.autoT3Totem : "nearest",
@@ -1168,7 +1170,7 @@
       moveStatusText = "";
       return;
     }
-    if (!state.autoBell && !state.autoDodge && state.crowdEscape === "off" && state.autoT3Totem === "off" && !state.autoPickup) {
+    if (!state.autoRaidGate && !state.autoBell && !state.autoDodge && state.crowdEscape === "off" && state.autoT3Totem === "off" && !state.autoPickup) {
       moveStatusText = "";
       return;
     }
@@ -1295,6 +1297,22 @@
         lastMoveTarget = null;
       }
       return;
+    }
+
+    // Priority 1.5: Raid floor portal (Abyss Lake / Nameless Abbey)
+    if (state.autoRaidGate && game.raid && game.raid.state?.gateAt > 0) {
+      const gate = game.raid.gate;
+      if (game.raid.state.moveAt > 0 || (gate && (typeof game.raid.inGate === "function" ? game.raid.inGate(game.player) : Math.hypot(gate.x - px, gate.y - py) <= (gate.r || 48) * 0.7))) {
+        moveStatusText = tl("🌀 已抵達傳送點", "🌀 At portal, waiting", "🌀 ポータル到着・待機中");
+        game.movePath = null;
+        lastMoveTarget = null;
+        return;
+      }
+      if (gate && !(state.autoDodge && activeTelegraphs.length > 0 && inDangerZone(px, py))) {
+        moveStatusText = tl("🌀 前往下一層傳送點", "🌀 Moving to next floor portal", "🌀 次の階層のポータルへ移動");
+        moveToSafe(gate.x, gate.y);
+        return;
+      }
     }
 
     // Resolve closest live boss & dynamic targetEngageR
@@ -2069,6 +2087,7 @@
   let chkAutoChest = null;
   let chkAutoDeity = null;
   let chkAutoBell = null;
+  let chkAutoRaidGate = null;
   let chkAutoPickup = null;
   let chkPickMeat = null;
   let chkPickMagnet = null;
@@ -2981,6 +3000,7 @@
       for (const b of asScopeGrid.querySelectorAll("button")) if (sn[b.dataset.val]) b.textContent = tl(...sn[b.dataset.val]);
     }
     setChkLabel("ro-ap-autobell", tl("<b>月夜貓大鐘自動進安全圈</b>（被封印時先靠近封印小王，解封即進圈）", "<b>Moonlight Bell Auto-Safe Zone</b> (approaches seal boss if sealed)", "<b>月夜猫の鐘 自動安全圏</b>（封印時はボスへ接近）"));
+    setChkLabel("ro-ap-autoraidgate", tl("<b>自動前往副本傳送點</b>（修道院／深淵湖擊敗頭目後自動尋路進傳送點）", "<b>Auto Raid Floor Portal</b> (walks to portal after boss kill)", "<b>レイド階層ポータル自動移動</b>（ボス撃破後にポータルへ移動）"));
     setChkLabel("ro-ap-autopickup", tl("<b>精簡自動撿物</b>（拉觸控搖桿立即手動讓權 2 秒）", "<b>Smart Pickup Move</b> (yields 2s on manual joystick)", "<b>軽量アイテム回収</b>（手動操作時は2秒譲歩）"));
     setChkLabel("ro-ap-pick-meat", tl("🍖 肉塊（HP &lt; 80%）", "🍖 Meat (&lt;80% HP)", "🍖 肉（HP80%未満）"));
     setChkLabel("ro-ap-pick-magnet", tl("🧲 磁鐵", "🧲 Magnet", "🧲 磁石"));
@@ -3132,6 +3152,7 @@
     if (chkAutoDeity) chkAutoDeity.checked = state.autoDeity;
     if (chkPopupPick) chkPopupPick.checked = state.popupPick;
     if (chkAutoBell) chkAutoBell.checked = state.autoBell;
+    if (chkAutoRaidGate) chkAutoRaidGate.checked = state.autoRaidGate;
     if (chkAutoDodge) chkAutoDodge.checked = state.autoDodge;
     if (chkAutoSellEn) chkAutoSellEn.checked = state.autoSellEnabled;
     for (const k of ["q0", "q1", "q2", "q3", "l1", "l2", "l3", "l4", "r3", "r4"]) {
@@ -3587,6 +3608,7 @@
           <div class="ro-ap-sub-lbl" id="ro-ap-lbl-engage">⚔️ 交戰距離風格：</div>
           <div class="ro-ap-grid" id="ro-ap-engage-grid" style="margin-bottom:8px;"></div>
           <label class="ro-ap-chk"><input type="checkbox" id="ro-ap-autobell" /><span></span></label>
+          <label class="ro-ap-chk"><input type="checkbox" id="ro-ap-autoraidgate" /><span></span></label>
           <label class="ro-ap-chk"><input type="checkbox" id="ro-ap-autopickup" /><span></span></label>
           <div class="ro-ap-sub-chks">
             <label class="ro-ap-chk" style="margin:0;"><input type="checkbox" id="ro-ap-pick-meat" /><span></span></label>
@@ -3736,6 +3758,7 @@
     chkAutoChest = document.getElementById("ro-ap-autochest");
     chkAutoDeity = document.getElementById("ro-ap-autodeity");
     chkAutoBell = document.getElementById("ro-ap-autobell");
+    chkAutoRaidGate = document.getElementById("ro-ap-autoraidgate");
     chkAutoPickup = document.getElementById("ro-ap-autopickup");
     chkPickMeat = document.getElementById("ro-ap-pick-meat");
     chkPickMagnet = document.getElementById("ro-ap-pick-magnet");
@@ -3826,6 +3849,7 @@
     chkAutoDeity.onchange = () => { state.autoDeity = chkAutoDeity.checked; saveState(); refreshUI(); };
     chkPopupPick.onchange = () => { state.popupPick = chkPopupPick.checked; if (!state.popupPick) cancelPopupPick(); saveState(); refreshUI(); };
     chkAutoBell.onchange = () => { state.autoBell = chkAutoBell.checked; saveState(); refreshUI(); };
+    if (chkAutoRaidGate) chkAutoRaidGate.onchange = () => { state.autoRaidGate = chkAutoRaidGate.checked; saveState(); refreshUI(); };
     chkAutoDodge.onchange = () => { state.autoDodge = chkAutoDodge.checked; saveState(); refreshUI(); };
     chkAutoSellEn.onchange = () => { state.autoSellEnabled = chkAutoSellEn.checked; saveState(); refreshUI(); };
     for (const k of ["q0", "q1", "q2", "q3", "l1", "l2", "l3", "l4", "r3", "r4"]) {
