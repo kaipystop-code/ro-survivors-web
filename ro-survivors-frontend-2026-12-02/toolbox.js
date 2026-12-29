@@ -21,6 +21,7 @@
     ms008Reward: false,
     ms008Count: 0,
     mayaCardRate: 0,
+    phreeoniCardRate: 0,
     festivalBalls: [0, 0, 0],
     festivalIncense: 0,
     fabPos: "br",
@@ -125,6 +126,7 @@
         ms008Reward: Boolean(p.ms008Reward),
         ms008Count: Number.isFinite(p.ms008Count) ? Math.max(0, Math.min(99, Math.floor(p.ms008Count))) : 0,
         mayaCardRate: [0, 0.25, 0.5, 1].includes(Number(p.mayaCardRate)) ? Number(p.mayaCardRate) : 0,
+        phreeoniCardRate: [0, 0.25, 0.5, 1].includes(Number(p.phreeoniCardRate)) ? Number(p.phreeoniCardRate) : 0,
         festivalBalls:
           Array.isArray(p.festivalBalls) && p.festivalBalls.length === 3
             ? p.festivalBalls.map((n) => Math.max(0, Math.floor(Number(n) || 0)))
@@ -715,19 +717,28 @@
     },
     onRunEnd(info) {
       try {
-        const rate = Number(state.mayaCardRate) || 0;
+        if (!info || info.win !== true || info.abandoned) return;
+        if (info.isWorldBoss !== true && info.stageId !== "sograt_desert") return;
+        const isPhreeoni = info.stageId === "sograt_desert";
+        const rate = Number(isPhreeoni ? state.phreeoniCardRate : state.mayaCardRate) || 0;
         if (!(rate > 0)) return;
-        if (!info || info.isWorldBoss !== true || info.win !== true || info.abandoned) return;
-        const alreadyGot = Array.isArray(info.cardItems) && info.cardItems.some((c) => Number(c?.id ?? c) === 4146);
+        const targetCardId = isPhreeoni ? 4121 : 4146;
+        const alreadyGot = Array.isArray(info.cardItems) && info.cardItems.some((c) => Number(c?.id ?? c) === targetCardId);
         if (alreadyGot) return;
         if (rate >= 1 || Math.random() < rate) {
           const doc = readAccount();
-          doc.cards["4146"] = (Number(doc.cards["4146"]) || 0) + 1;
+          const key = String(targetCardId);
+          doc.cards[key] = (Number(doc.cards[key]) || 0) + 1;
           writeAccount(doc);
-          console.log("[toolbox] 🃏 世界王勝利已補發蟻后卡片 (4146) ×1");
           const toast = document.createElement("div");
           toast.style.cssText = "position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:2147483647;background:rgba(16,24,42,0.94);color:#ffe39b;border:1px solid #ffcf6e;border-radius:10px;padding:8px 14px;font-size:13px;font-weight:700;box-shadow:0 4px 16px rgba(0,0,0,0.5);pointer-events:none;";
-          toast.textContent = tl("🃏 已補發蟻后卡片 (4146) ×1！", "🃏 Granted Maya Card (4146) ×1!", "🃏 マヤーカード (4146) ×1 を付与しました！");
+          if (isPhreeoni) {
+            console.log("[toolbox] 🃏 世界王勝利已補發皮里恩卡片 (4121) ×1");
+            toast.textContent = tl("🃏 已補發皮里恩卡片 (4121) ×1！", "🃏 Granted Phreeoni Card (4121) ×1!", "🃏 フリオニカード (4121) ×1 を付与しました！");
+          } else {
+            console.log("[toolbox] 🃏 世界王勝利已補發蟻后卡片 (4146) ×1");
+            toast.textContent = tl("🃏 已補發蟻后卡片 (4146) ×1！", "🃏 Granted Maya Card (4146) ×1!", "🃏 マヤーカード (4146) ×1 を付与しました！");
+          }
           document.body?.appendChild(toast);
           setTimeout(() => toast.remove(), 3500);
         }
@@ -3190,6 +3201,10 @@
             <span id="ro-tb-maya-lbl">世界王蟻后卡 (4146) 補掉機率：</span>
             <div class="ro-tb-grid" id="ro-tb-maya-grid"></div>
           </div>
+          <div class="ro-tb-row" style="margin:6px 0 4px;">
+            <span id="ro-tb-phreeoni-lbl">世界王皮里恩卡 (4121) 補掉機率：</span>
+            <div class="ro-tb-grid" id="ro-tb-phreeoni-grid"></div>
+          </div>
           <label class="ro-tb-chk" style="margin-top:6px;">
             <input type="checkbox" id="ro-tb-inf-reroll" />
             <span id="ro-tb-inf-reroll-lbl">♾️ <b>戰鬥中無限重抽</b>（整組／單張維持 999 次）</span>
@@ -3804,6 +3819,7 @@
     const bossDropGrid = document.getElementById("ro-tb-boss-drop-grid");
     const fragGrid = document.getElementById("ro-tb-frag-grid");
     const mayaGrid = document.getElementById("ro-tb-maya-grid");
+    const phreeoniGrid = document.getElementById("ro-tb-phreeoni-grid");
     const cardCapGrid = document.getElementById("ro-tb-cardcap-grid");
     const posGrid = document.getElementById("ro-tb-pos-grid");
     const iconGrid = document.getElementById("ro-tb-icon-grid");
@@ -3964,6 +3980,11 @@
           btn.classList.toggle("active", Number(state.mayaCardRate) === Number(btn.dataset.val));
         }
       }
+      if (phreeoniGrid) {
+        for (const btn of phreeoniGrid.querySelectorAll("button")) {
+          btn.classList.toggle("active", Number(state.phreeoniCardRate) === Number(btn.dataset.val));
+        }
+      }
       for (const btn of cardCapGrid.querySelectorAll("button")) {
         btn.classList.toggle("active", state.cardCapPerId === Number(btn.dataset.val));
         btn.disabled = !state.onlineCap;
@@ -4029,6 +4050,24 @@
           refreshUI();
         };
         mayaGrid.appendChild(b);
+      }
+    }
+
+    if (phreeoniGrid) {
+      for (const pr of [0, 0.25, 0.5, 1]) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "ro-tb-btn";
+        b.style.padding = "4px 7px";
+        b.style.fontSize = "11px";
+        b.dataset.val = String(pr);
+        b.textContent = pr === 0 ? "原版" : `${Math.round(pr * 100)}%`;
+        b.onclick = () => {
+          state.phreeoniCardRate = pr;
+          saveState();
+          refreshUI();
+        };
+        phreeoniGrid.appendChild(b);
       }
     }
 
@@ -4682,6 +4721,13 @@
       if (mayaLbl) mayaLbl.textContent = tl("世界王蟻后卡 (4146) 補掉機率：", "World Boss Maya Card (4146) Boost:", "マヤーカード (4146) 追加ドロップ率:");
       if (mayaGrid) {
         for (const b of mayaGrid.querySelectorAll("button")) {
+          if (b.dataset.val === "0") b.textContent = tl("原版", "Default", "通常");
+        }
+      }
+      const phreeoniLbl = document.getElementById("ro-tb-phreeoni-lbl");
+      if (phreeoniLbl) phreeoniLbl.textContent = tl("世界王皮里恩卡 (4121) 補掉機率：", "World Boss Phreeoni Card (4121) Boost:", "フリオニカード (4121) 追加ドロップ率:");
+      if (phreeoniGrid) {
+        for (const b of phreeoniGrid.querySelectorAll("button")) {
           if (b.dataset.val === "0") b.textContent = tl("原版", "Default", "通常");
         }
       }
