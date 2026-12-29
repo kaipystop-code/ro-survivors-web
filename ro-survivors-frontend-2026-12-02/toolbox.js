@@ -4871,13 +4871,27 @@
       const gsMin = rawGsMin !== "" && Number.isFinite(Number(rawGsMin)) ? Number(rawGsMin) : null;
       const gsMax = rawGsMax !== "" && Number.isFinite(Number(rawGsMax)) ? Number(rawGsMax) : null;
       const smithRef = window.__roSmithBridge;
+      let smithChar = null;
+      if (keepKw || sellKw || gsMin !== null || gsMax !== null) {
+        try { smithChar = smithRef?.getContext?.()?.char || null; } catch {}
+      }
       for (const it of inv) {
         if (!it || !matchesPick(it)) continue;
         if (keepStats.size > 0 && Array.isArray(it.affixes) && it.affixes.some((a) => a && keepStats.has(a.stat))) continue;
+        if (onlyUnrefined && (it.refine ?? 0) > 0) continue;
+        const sl = typeof shop.getSlot === "function" ? shop.getSlot(it) : "";
+        if (sl && allowedSlots.size < 9 && !allowedSlots.has(sl)) continue;
+        if (Array.isArray(it.cards) && it.cards.some(Boolean)) continue;
+        if (Array.isArray(it.jewels) && it.jewels.some(Boolean)) continue;
+        if (equipped.has(it.uid)) continue;
+        if (it.safe) continue;
+        if (shop.isStarter(it)) continue;
+        const price = Number(shop.getSellPrice(it)) || 0;
+        if (price <= 0) continue;
         let cachedMeta = undefined;
         const getMt = () => {
           if (cachedMeta === undefined) {
-            try { cachedMeta = smithRef?.getMeta?.(it) || null; } catch { cachedMeta = null; }
+            try { cachedMeta = smithRef?.getMeta?.(it, smithChar) || null; } catch { cachedMeta = null; }
           }
           return cachedMeta;
         };
@@ -4887,9 +4901,6 @@
           if (mt) khay += " " + (mt.name || "") + " " + (mt.skillAffix?.label || "");
           if (khay.toLowerCase().includes(keepKw)) continue;
         }
-        if (onlyUnrefined && (it.refine ?? 0) > 0) continue;
-        const sl = typeof shop.getSlot === "function" ? shop.getSlot(it) : "";
-        if (sl && allowedSlots.size < 9 && !allowedSlots.has(sl)) continue;
         if (sellKw) {
           let hay = String(it.itemId || "") + " " + (it.affixes || []).map((a) => `${a?.stat || ""} ${a?.skill || ""}`).join(" ");
           const mt = getMt();
@@ -4904,13 +4915,6 @@
           if (gsMin !== null && gs < gsMin) continue;
           if (gsMax !== null && gs > gsMax) continue;
         }
-        if (Array.isArray(it.cards) && it.cards.some(Boolean)) continue;
-        if (Array.isArray(it.jewels) && it.jewels.some(Boolean)) continue;
-        if (equipped.has(it.uid)) continue;
-        if (it.safe) continue;
-        if (shop.isStarter(it)) continue;
-        const price = Number(shop.getSellPrice(it)) || 0;
-        if (price <= 0) continue;
         toSell.push(it);
         totalGain += price;
         if ((it.quality ?? 0) >= 4) hasHighTier = true;
