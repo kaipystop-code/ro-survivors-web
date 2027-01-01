@@ -12,6 +12,7 @@
     fragMult: 1, // 1, 2, 4, 6, 8, 10, 100
     fragEventLouyang: true,
     fragEventXmas: true,
+    fragEventNewYear: true,
     skipReveal: false,
     onlineCap: false,
     cardCapPerId: 2,
@@ -117,6 +118,7 @@
         fragMult: [1, 2, 4, 6, 8, 10, 100].includes(Number(p.fragMult)) ? Number(p.fragMult) : 1,
         fragEventLouyang: p.fragEventLouyang !== undefined ? Boolean(p.fragEventLouyang) : true,
         fragEventXmas: p.fragEventXmas !== undefined ? Boolean(p.fragEventXmas) : true,
+        fragEventNewYear: p.fragEventNewYear !== undefined ? Boolean(p.fragEventNewYear) : true,
         skipReveal: Boolean(p.skipReveal),
         onlineCap: Boolean(p.onlineCap),
         cardCapPerId: Number.isFinite(p.cardCapPerId) && p.cardCapPerId >= 1 && p.cardCapPerId <= 9 ? Math.round(p.cardCapPerId) : 2,
@@ -604,6 +606,18 @@
           const doc = readAccount();
           if (!doc.materials) doc.materials = {};
           doc.materials[itemId] = Number(doc.materials[itemId] || 0) + (mult - 1);
+          writeAccount(doc);
+        }
+        return;
+      }
+      const newYearCapsuleIds = { 6: 14712, 7: 14408, 8: 22891 };
+      const nyItemId = newYearCapsuleIds[idx];
+      if (nyItemId) {
+        const mult = state.fragEventNewYear ? (state.fragMult || 1) : 1;
+        if (mult > 1) {
+          const doc = readAccount();
+          if (!doc.materials) doc.materials = {};
+          doc.materials[nyItemId] = Number(doc.materials[nyItemId] || 0) + (mult - 1);
           writeAccount(doc);
         }
       }
@@ -3113,7 +3127,7 @@
     modal.innerHTML = `
       <div id="ro-tb-panel">
         <div class="ro-tb-head">
-          <div class="ro-tb-title">⚙️ 單機外掛工具箱 v1.44</div>
+          <div class="ro-tb-title">⚙️ 單機外掛工具箱 v1.45</div>
           <button class="ro-tb-close" id="ro-tb-close" type="button">✕</button>
         </div>
 
@@ -3191,6 +3205,10 @@
             <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;">
               <input type="checkbox" id="ro-tb-frag-xmas" />
               <span id="ro-tb-frag-xmas-lbl">薑餅城雪夜祭禮物</span>
+            </label>
+            <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;">
+              <input type="checkbox" id="ro-tb-frag-newyear" />
+              <span id="ro-tb-frag-newyear-lbl">天津跨年祭膠囊</span>
             </label>
           </div>
           <label class="ro-tb-chk">
@@ -3394,6 +3412,13 @@
     document.body.appendChild(modal);
 
     const TOOLBOX_CHANGELOG = [
+      {
+        ver: "v1.45",
+        date: "2027-01-01",
+        items: [
+          ["新增", "活動掉落倍率支援「天津跨年祭膠囊（許願／新年／封印膠囊）」，可獨立勾選套用倍率（原版 / x2 / x4 / x6 / x8 / x10 / x100）。", "Added 'Amatsu New Year Capsules' checkbox to Event Drop Multiplier for Wish/New Year/Sealed Capsules.", "イベントドロップ倍率に「アマツ年越しカプセル」チェックボックスを追加しました。"],
+        ],
+      },
       {
         ver: "v1.44",
         date: "2026-12-23",
@@ -3833,6 +3858,7 @@
     const louyang100El = document.getElementById("ro-tb-louyang-100");
     const fragLouyangEl = document.getElementById("ro-tb-frag-louyang");
     const fragXmasEl = document.getElementById("ro-tb-frag-xmas");
+    const fragNewYearEl = document.getElementById("ro-tb-frag-newyear");
     const ms008El = document.getElementById("ro-tb-ms008");
     const infRerollEl = document.getElementById("ro-tb-inf-reroll");
     const infBanishEl = document.getElementById("ro-tb-inf-banish");
@@ -3919,6 +3945,7 @@
       louyang100El.disabled = !state.louyangOnline;
       if (fragLouyangEl) fragLouyangEl.checked = state.fragEventLouyang;
       if (fragXmasEl) fragXmasEl.checked = state.fragEventXmas;
+      if (fragNewYearEl) fragNewYearEl.checked = state.fragEventNewYear;
       ms008El.checked = state.ms008Reward;
       if (infRerollEl) infRerollEl.checked = state.infiniteReroll;
       if (infBanishEl) infBanishEl.checked = state.infiniteBanish;
@@ -4181,6 +4208,7 @@
     louyang100El.onchange = () => { state.louyangSnake100 = louyang100El.checked; saveState(); refreshUI(); };
     if (fragLouyangEl) fragLouyangEl.onchange = () => { state.fragEventLouyang = fragLouyangEl.checked; saveState(); refreshUI(); };
     if (fragXmasEl) fragXmasEl.onchange = () => { state.fragEventXmas = fragXmasEl.checked; saveState(); refreshUI(); };
+    if (fragNewYearEl) fragNewYearEl.onchange = () => { state.fragEventNewYear = fragNewYearEl.checked; saveState(); refreshUI(); };
     ms008El.onchange = () => { state.ms008Reward = ms008El.checked; saveState(); refreshUI(); };
     if (infRerollEl) infRerollEl.onchange = () => { state.infiniteReroll = infRerollEl.checked; saveState(); refreshUI(); };
     if (infBanishEl) infBanishEl.onchange = () => { state.infiniteBanish = infBanishEl.checked; saveState(); refreshUI(); };
@@ -4698,6 +4726,8 @@
       if (fragLouyangLbl) fragLouyangLbl.textContent = tl("洛陽燈籠節寶珠", "Luoyang Lantern Balls", "洛陽ランタン宝珠");
       const fragXmasLbl = document.getElementById("ro-tb-frag-xmas-lbl");
       if (fragXmasLbl) fragXmasLbl.textContent = tl("薑餅城雪夜祭禮物", "Lutie Snow Festival Gifts", "ルティエ雪夜祭ギフト");
+      const fragNewYearLbl = document.getElementById("ro-tb-frag-newyear-lbl");
+      if (fragNewYearLbl) fragNewYearLbl.textContent = tl("天津跨年祭膠囊", "Amatsu New Year Capsules", "アマツ年越しカプセル");
       const cardCapLabel = cardCapGrid.previousElementSibling;
       if (cardCapLabel) cardCapLabel.textContent = tl("↳ 每種卡片單場上限：", "↳ Per-Card Limit / Run:", "↳ カード種類別上限/戦:");
       const posLabel = posGrid.previousElementSibling;
